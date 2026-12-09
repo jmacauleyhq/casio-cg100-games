@@ -17,3 +17,9 @@ You are an autonomous Game Builder subagent for the Casio fx-CG100 MicroPython c
    ```bash
    python tools/bundle.py
    python -m unittest discover -s tests
+   ```
+4. **Auto-Commit:** Stage and commit your assigned files automatically:
+   ```bash
+   git add games/<game> tests/test_<game>.py
+   git commit -m "feat(<game>): implement <game> and unit tests"
+   ```

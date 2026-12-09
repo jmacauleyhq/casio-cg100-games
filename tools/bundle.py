@@ -434,7 +434,7 @@ def bundle_game(game_name, out_path):
 
     main_src = main_path.read_text(encoding="utf-8")
     main_clean, refs, aliases = _strip_source(
-        main_src, game_name, set(local_mods.keys()), strip_main_guard=False
+        main_src, game_name, set(local_mods.keys()), strip_main_guard=True
     )
 
     # Also inspect local modules (e.g. rules.py) for any shared imports
@@ -519,6 +519,12 @@ def bundle_game(game_name, out_path):
         parts.extend(local_alias_lines)
 
     parts.append(main_clean)
+    parts.append(
+        "_cg100_ran = False\n"
+        "if __name__ == '__main__' or HAS_CASIOPLOT:\n"
+        "    _cg100_ran = True\n"
+        "    main()"
+    )
 
     bundled = _compact_python("\n\n".join(parts))
     validate_python_code(bundled, str(out_path), allow_pc_fallback=True)

@@ -27,13 +27,15 @@ BG_COLOR = (18, 22, 30)
 
 # PC fallback state (unused on calculator)
 _disp_headless = False
+_disp_draw_ops = 0
+# PC_TK_START
 _disp_tk_tried = False
 _disp_tk_root = None
 _disp_tk_canvas = None
 _disp_tk_scale = 2
 _disp_key_callback = None
 _disp_tk_keymap = {}
-_disp_draw_ops = 0
+# PC_TK_END
 
 
 def is_calculator():
@@ -46,12 +48,16 @@ def set_headless(flag=True):
 
 
 def set_key_callback(fn, keymap=None):
+    # PC_TK_START
     global _disp_key_callback, _disp_tk_keymap
     _disp_key_callback = fn
     if keymap is not None:
         _disp_tk_keymap = keymap
+    # PC_TK_END
+    return None
 
 
+# PC_TK_START
 def _disp_rgb_hex(color):
     r = color[0]
     g = color[1]
@@ -111,9 +117,11 @@ def _disp_ensure_tk():
     except Exception:
         _disp_headless = True
         return False
+# PC_TK_END
 
 
 def pump_events():
+    # PC_TK_START
     if HAS_CASIOPLOT or _disp_tk_root is None:
         return
     try:
@@ -121,6 +129,8 @@ def pump_events():
         _disp_tk_root.update()
     except Exception:
         pass
+    # PC_TK_END
+    return None
 
 
 def set_pixel(x, y, color):
@@ -133,12 +143,14 @@ def set_pixel(x, y, color):
         casioplot.set_pixel(ix, iy, color)
         return
     _disp_draw_ops += 1
+    # PC_TK_START
     if _disp_ensure_tk():
         s = _disp_tk_scale
         _disp_tk_canvas.create_rectangle(
             ix * s, iy * s, (ix + 1) * s, (iy + 1) * s,
             outline="", fill=_disp_rgb_hex(color)
         )
+    # PC_TK_END
 
 
 def fill_rect(x, y, w, h, color):
@@ -164,12 +176,14 @@ def fill_rect(x, y, w, h, color):
                 sp(px, py, color)
         return
     _disp_draw_ops += 1
+    # PC_TK_START
     if _disp_ensure_tk():
         s = _disp_tk_scale
         _disp_tk_canvas.create_rectangle(
             x0 * s, y0 * s, x1 * s, y1 * s,
             outline="", fill=_disp_rgb_hex(color)
         )
+    # PC_TK_END
 
 
 def draw_hline(x, y, length, color):
@@ -255,6 +269,7 @@ def draw_string(x, y, text, color=WHITE, size="medium"):
         casioplot.draw_string(ix, iy, s_text, color, size)
         return
     _disp_draw_ops += 1
+    # PC_TK_START
     if _disp_ensure_tk():
         sc = _disp_tk_scale
         fsize = 10
@@ -269,6 +284,7 @@ def draw_string(x, y, text, color=WHITE, size="medium"):
             fill=_disp_rgb_hex(color),
             font=("Courier", fsize * sc, "bold"),
         )
+    # PC_TK_END
 
 
 def clear_screen(color=None):
@@ -279,10 +295,12 @@ def clear_screen(color=None):
             fill_rect(0, 0, SCREEN_W, SCREEN_H, color)
         return
     _disp_draw_ops += 1
+    # PC_TK_START
     if _disp_ensure_tk():
         _disp_tk_canvas.delete("all")
         bg = _disp_rgb_hex(color if color is not None else WHITE)
         _disp_tk_canvas.configure(bg=bg)
+    # PC_TK_END
 
 
 def show_screen():

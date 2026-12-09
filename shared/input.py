@@ -42,68 +42,24 @@ KEY_8 = 64
 KEY_9 = 54
 
 _KEY_NAMES = {
-    KEY_UP: "UP",
-    KEY_DOWN: "DOWN",
-    KEY_LEFT: "LEFT",
-    KEY_RIGHT: "RIGHT",
-    KEY_OK: "OK",
-    KEY_EXE: "EXE",
-    KEY_BACK: "BACK",
-    KEY_SHIFT: "SHIFT",
-    KEY_ALPHA: "ALPHA",
-    KEY_OPTN: "OPTN",
-    KEY_AC: "AC",
-    KEY_0: "0",
-    KEY_1: "1",
-    KEY_2: "2",
-    KEY_3: "3",
-    KEY_4: "4",
-    KEY_5: "5",
-    KEY_6: "6",
-    KEY_7: "7",
-    KEY_8: "8",
-    KEY_9: "9",
+    KEY_UP: "UP", KEY_DOWN: "DOWN", KEY_LEFT: "LEFT", KEY_RIGHT: "RIGHT",
+    KEY_OK: "OK", KEY_EXE: "EXE", KEY_BACK: "BACK", KEY_SHIFT: "SHIFT",
+    KEY_ALPHA: "ALPHA", KEY_OPTN: "OPTN", KEY_AC: "AC",
+    KEY_0: "0", KEY_1: "1", KEY_2: "2", KEY_3: "3", KEY_4: "4",
+    KEY_5: "5", KEY_6: "6", KEY_7: "7", KEY_8: "8", KEY_9: "9",
 }
 
+# PC_TK_START
 _PC_TK_KEYMAP = {
-    "Up": KEY_UP,
-    "w": KEY_UP,
-    "W": KEY_UP,
-    "Down": KEY_DOWN,
-    "s": KEY_DOWN,
-    "S": KEY_DOWN,
-    "Left": KEY_LEFT,
-    "a": KEY_LEFT,
-    "A": KEY_LEFT,
-    "Right": KEY_RIGHT,
-    "d": KEY_RIGHT,
-    "D": KEY_RIGHT,
-    "Return": KEY_OK,
-    "space": KEY_OK,
-    "KP_Enter": KEY_EXE,
-    "e": KEY_EXE,
-    "E": KEY_EXE,
-    "Escape": KEY_BACK,
-    "BackSpace": KEY_BACK,
-    "q": KEY_BACK,
-    "Q": KEY_BACK,
-    "Shift_L": KEY_SHIFT,
-    "Shift_R": KEY_SHIFT,
-    "f": KEY_SHIFT,
-    "F": KEY_SHIFT,
-    "o": KEY_OPTN,
-    "O": KEY_OPTN,
-    "0": KEY_0,
-    "1": KEY_1,
-    "2": KEY_2,
-    "3": KEY_3,
-    "4": KEY_4,
-    "5": KEY_5,
-    "6": KEY_6,
-    "7": KEY_7,
-    "8": KEY_8,
-    "9": KEY_9,
+    "Up": KEY_UP, "w": KEY_UP, "W": KEY_UP, "Down": KEY_DOWN, "s": KEY_DOWN, "S": KEY_DOWN,
+    "Left": KEY_LEFT, "a": KEY_LEFT, "A": KEY_LEFT, "Right": KEY_RIGHT, "d": KEY_RIGHT, "D": KEY_RIGHT,
+    "Return": KEY_OK, "space": KEY_OK, "KP_Enter": KEY_EXE, "e": KEY_EXE, "E": KEY_EXE,
+    "Escape": KEY_BACK, "BackSpace": KEY_BACK, "q": KEY_BACK, "Q": KEY_BACK,
+    "Shift_L": KEY_SHIFT, "Shift_R": KEY_SHIFT, "f": KEY_SHIFT, "F": KEY_SHIFT,
+    "o": KEY_OPTN, "O": KEY_OPTN, "0": KEY_0, "1": KEY_1, "2": KEY_2, "3": KEY_3,
+    "4": KEY_4, "5": KEY_5, "6": KEY_6, "7": KEY_7, "8": KEY_8, "9": KEY_9,
 }
+# PC_TK_END
 
 _inp_queue = []
 _inp_soft_ticks = 0
@@ -195,4 +151,6 @@ def wait_key(poll_ms=20, timeout_ms=None):
         sleep_ms(poll_ms)
 
 
+# PC_TK_START
 set_key_callback(inject_key, _PC_TK_KEYMAP)
+# PC_TK_END

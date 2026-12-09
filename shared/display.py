@@ -7,8 +7,6 @@ except ImportError:
     casioplot = None
     HAS_CASIOPLOT = False
 
-import os
-
 SCREEN_W = 384
 SCREEN_H = 216
 
@@ -87,6 +85,7 @@ def _disp_ensure_tk():
         return _disp_tk_canvas is not None
     _disp_tk_tried = True
     try:
+        import os
         if os.environ.get("CG100_HEADLESS") == "1":
             _disp_headless = True
             return False

@@ -7,7 +7,10 @@ except ImportError:
     casioplot = None
     _INP_HAS_CASIOPLOT = False
 
-import time
+try:
+    import time
+except ImportError:
+    time = None
 
 from shared.display import pump_events, set_key_callback
 
@@ -103,6 +106,7 @@ _PC_TK_KEYMAP = {
 }
 
 _inp_queue = []
+_inp_soft_ticks = 0
 
 
 def inject_key(keycode):
@@ -134,24 +138,32 @@ def is_back_key(keycode):
 
 
 def sleep_ms(ms):
+    global _inp_soft_ticks
     if ms <= 0:
         return
-    if hasattr(time, "sleep_ms"):
+    if time is not None and hasattr(time, "sleep_ms"):
         time.sleep_ms(int(ms))
-    else:
+    elif time is not None and hasattr(time, "sleep"):
         time.sleep(ms / 1000.0)
+    else:
+        _inp_soft_ticks += int(ms)
+        n = int(ms) * 60
+        while n > 0:
+            n -= 1
 
 
 def ticks_ms():
-    if hasattr(time, "ticks_ms"):
+    if time is not None and hasattr(time, "ticks_ms"):
         return time.ticks_ms()
-    if hasattr(time, "monotonic"):
+    if time is not None and hasattr(time, "monotonic"):
         return int(time.monotonic() * 1000)
-    return int(time.time() * 1000)
+    if time is not None and hasattr(time, "time"):
+        return int(time.time() * 1000)
+    return _inp_soft_ticks
 
 
 def ticks_diff(t1, t0):
-    if hasattr(time, "ticks_diff"):
+    if time is not None and hasattr(time, "ticks_diff"):
         return time.ticks_diff(t1, t0)
     return t1 - t0
 

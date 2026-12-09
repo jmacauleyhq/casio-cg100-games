@@ -1,10 +1,11 @@
 # launcher/launcher.py — Minimal Casio fx-CG100 game launcher (<100 lines)
-try:
-    import casioplot
-except ImportError:
-    casioplot = None
-import gc, os, sys, time
+def _opt(name):
+    try:
+        return __import__(name)
+    except ImportError:
+        return None
 
+casioplot, gc, os, sys, time = _opt("casioplot"), _opt("gc"), _opt("os"), _opt("sys"), _opt("time")
 K_UP, K_DN, K_OK, K_EX, K_BK = 28, 37, 31, 47, 48
 LABELS = {"snake": "Snake", "2048": "2048", "minesweeper": "Minesweeper", "tetris": "Tetris", "checkers": "Checkers (2P)", "chess": "Chess (2P)"}
 ORDER = ["snake", "2048", "minesweeper", "tetris", "checkers", "chess"]
@@ -22,14 +23,15 @@ def _text(x, y, s, c=(255, 255, 255), sz="medium"):
         casioplot.draw_string(max(0, min(383, x)), max(0, min(215, y)), str(s), c, sz)
 
 def _find_games():
-    for d in ("content", "games/content", "/games/content"):
-        try:
-            names = [f[:-3] for f in os.listdir(d) if f.endswith(".py") and not f.startswith("_")]
-            if names:
-                ranked = [n for n in ORDER if n in names] + sorted(n for n in names if n not in ORDER)
-                return d, [(LABELS.get(n, n), n) for n in ranked]
-        except Exception:
-            pass
+    if os and hasattr(os, "listdir"):
+        for d in ("content", "games/content", "/games/content"):
+            try:
+                names = [f[:-3] for f in os.listdir(d) if f.endswith(".py") and not f.startswith("_")]
+                if names:
+                    ranked = [n for n in ORDER if n in names] + sorted(n for n in names if n not in ORDER)
+                    return d, [(LABELS.get(n, n), n) for n in ranked]
+            except Exception:
+                pass
     return "content", [(LABELS[n], n) for n in ORDER]
 
 def _draw_row(games, idx, sel):
@@ -53,16 +55,17 @@ def _draw_all(games, sel):
         casioplot.show_screen()
 
 def _launch(content_dir, mod_name):
-    if content_dir not in sys.path:
+    if sys and hasattr(sys, "path") and content_dir not in sys.path:
         sys.path.insert(0, content_dir)
     try:
         mod = __import__(mod_name)
         if hasattr(mod, "main"):
             mod.main()
     finally:
-        if mod_name in sys.modules:
+        if sys and hasattr(sys, "modules") and mod_name in sys.modules:
             del sys.modules[mod_name]
-        gc.collect()
+        if gc and hasattr(gc, "collect"):
+            gc.collect()
 
 def main():
     content_dir, games = _find_games()
@@ -73,7 +76,8 @@ def main():
         if not k or k <= 0:
             if not casioplot:
                 break
-            time.sleep(0.02)
+            if time and hasattr(time, "sleep"):
+                time.sleep(0.02)
             continue
         prev = sel
         if k == K_UP:

@@ -1,0 +1,186 @@
+# shared/input.py — Casio fx-CG100 casioplot.getkey() constants + PC fallback
+
+try:
+    import casioplot
+    _INP_HAS_CASIOPLOT = True
+except ImportError:
+    casioplot = None
+    _INP_HAS_CASIOPLOT = False
+
+import time
+
+from shared.display import pump_events, set_key_callback
+
+# Centralized Casio fx-CG100 integer keycodes.
+# Run games/keytest/main.py on physical hardware to calibrate if needed.
+KEY_NONE = -1
+KEY_UP = 28
+KEY_DOWN = 37
+KEY_LEFT = 38
+KEY_RIGHT = 27
+KEY_OK = 31
+KEY_EXE = 47
+KEY_BACK = 48
+KEY_EXIT = 48
+KEY_SHIFT = 78
+KEY_ALPHA = 77
+KEY_OPTN = 68
+KEY_AC = 44
+
+KEY_0 = 71
+KEY_1 = 72
+KEY_2 = 62
+KEY_3 = 52
+KEY_4 = 73
+KEY_5 = 63
+KEY_6 = 53
+KEY_7 = 74
+KEY_8 = 64
+KEY_9 = 54
+
+_KEY_NAMES = {
+    KEY_UP: "UP",
+    KEY_DOWN: "DOWN",
+    KEY_LEFT: "LEFT",
+    KEY_RIGHT: "RIGHT",
+    KEY_OK: "OK",
+    KEY_EXE: "EXE",
+    KEY_BACK: "BACK",
+    KEY_SHIFT: "SHIFT",
+    KEY_ALPHA: "ALPHA",
+    KEY_OPTN: "OPTN",
+    KEY_AC: "AC",
+    KEY_0: "0",
+    KEY_1: "1",
+    KEY_2: "2",
+    KEY_3: "3",
+    KEY_4: "4",
+    KEY_5: "5",
+    KEY_6: "6",
+    KEY_7: "7",
+    KEY_8: "8",
+    KEY_9: "9",
+}
+
+_PC_TK_KEYMAP = {
+    "Up": KEY_UP,
+    "w": KEY_UP,
+    "W": KEY_UP,
+    "Down": KEY_DOWN,
+    "s": KEY_DOWN,
+    "S": KEY_DOWN,
+    "Left": KEY_LEFT,
+    "a": KEY_LEFT,
+    "A": KEY_LEFT,
+    "Right": KEY_RIGHT,
+    "d": KEY_RIGHT,
+    "D": KEY_RIGHT,
+    "Return": KEY_OK,
+    "space": KEY_OK,
+    "KP_Enter": KEY_EXE,
+    "e": KEY_EXE,
+    "E": KEY_EXE,
+    "Escape": KEY_BACK,
+    "BackSpace": KEY_BACK,
+    "q": KEY_BACK,
+    "Q": KEY_BACK,
+    "Shift_L": KEY_SHIFT,
+    "Shift_R": KEY_SHIFT,
+    "f": KEY_SHIFT,
+    "F": KEY_SHIFT,
+    "o": KEY_OPTN,
+    "O": KEY_OPTN,
+    "0": KEY_0,
+    "1": KEY_1,
+    "2": KEY_2,
+    "3": KEY_3,
+    "4": KEY_4,
+    "5": KEY_5,
+    "6": KEY_6,
+    "7": KEY_7,
+    "8": KEY_8,
+    "9": KEY_9,
+}
+
+_inp_queue = []
+
+
+def inject_key(keycode):
+    if keycode is not None and keycode != KEY_NONE:
+        _inp_queue.append(int(keycode))
+
+
+def inject_keys(keycodes):
+    for k in keycodes:
+        inject_key(k)
+
+
+def clear_key_queue():
+    del _inp_queue[:]
+
+
+def key_name(keycode):
+    if keycode in _KEY_NAMES:
+        return _KEY_NAMES[keycode]
+    return "KEY_" + str(keycode)
+
+
+def is_confirm_key(keycode):
+    return keycode == KEY_OK or keycode == KEY_EXE
+
+
+def is_back_key(keycode):
+    return keycode == KEY_BACK or keycode == KEY_EXIT
+
+
+def sleep_ms(ms):
+    if ms <= 0:
+        return
+    if hasattr(time, "sleep_ms"):
+        time.sleep_ms(int(ms))
+    else:
+        time.sleep(ms / 1000.0)
+
+
+def ticks_ms():
+    if hasattr(time, "ticks_ms"):
+        return time.ticks_ms()
+    if hasattr(time, "monotonic"):
+        return int(time.monotonic() * 1000)
+    return int(time.time() * 1000)
+
+
+def ticks_diff(t1, t0):
+    if hasattr(time, "ticks_diff"):
+        return time.ticks_diff(t1, t0)
+    return t1 - t0
+
+
+def get_key():
+    if _inp_queue:
+        return _inp_queue.pop(0)
+    if _INP_HAS_CASIOPLOT:
+        if hasattr(casioplot, "getkey"):
+            k = casioplot.getkey()
+            if k is None or k <= 0:
+                return KEY_NONE
+            return int(k)
+        return KEY_NONE
+    pump_events()
+    if _inp_queue:
+        return _inp_queue.pop(0)
+    return KEY_NONE
+
+
+def wait_key(poll_ms=20, timeout_ms=None):
+    start = ticks_ms() if timeout_ms is not None else 0
+    while True:
+        k = get_key()
+        if k != KEY_NONE:
+            return k
+        if timeout_ms is not None and ticks_diff(ticks_ms(), start) >= timeout_ms:
+            return KEY_NONE
+        sleep_ms(poll_ms)
+
+
+set_key_callback(inject_key, _PC_TK_KEYMAP)

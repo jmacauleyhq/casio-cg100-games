@@ -1,0 +1,16 @@
+# Prevent AGY from reading bundled output instead of source files
+dist/
+
+# Version control & caches
+.git/
+__pycache__/
+*.py[cod]
+*.mpy
+.pytest_cache/
+.venv/
+venv/
+
+# OS & editor clutter
+.DS_Store
+.vscode/
+.idea/

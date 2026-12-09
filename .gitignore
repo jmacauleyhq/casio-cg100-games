@@ -1,0 +1,27 @@
+# Generated calculator bundles (rebuilt via python tools/bundle.py)
+dist/
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+*.mpy
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Editors & IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS metadata
+.DS_Store
+Thumbs.db

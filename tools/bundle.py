@@ -549,6 +549,7 @@ def bundle_launcher():
 def main():
     strict = "--strict" in sys.argv[1:]
     DIST_CONTENT_DIR.mkdir(parents=True, exist_ok=True)
+    (DIST_CONTENT_DIR / "__init__.py").write_text("", encoding="utf-8")
 
     # 1. Validate shared modules directly
     for sname in SHARED_ORDER:

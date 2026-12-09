@@ -14,17 +14,16 @@ except ImportError:
 
 from shared.display import pump_events, set_key_callback
 
-# Centralized Casio fx-CG100 integer keycodes.
-# Run games/keytest/main.py on physical hardware to calibrate if needed.
+# Centralized Casio fx-CG100 integer keycodes (calibrated on hardware via keytest.py).
 KEY_NONE = -1
-KEY_UP = 28
-KEY_DOWN = 37
-KEY_LEFT = 38
-KEY_RIGHT = 27
-KEY_OK = 31
-KEY_EXE = 47
-KEY_BACK = 48
-KEY_EXIT = 48
+KEY_UP = 14
+KEY_DOWN = 34
+KEY_LEFT = 25
+KEY_RIGHT = 23
+KEY_OK = 24
+KEY_EXE = 95
+KEY_BACK = 22
+KEY_EXIT = 22
 KEY_SHIFT = 78
 KEY_ALPHA = 77
 KEY_OPTN = 68

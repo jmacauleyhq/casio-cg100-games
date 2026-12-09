@@ -9,7 +9,7 @@ def _opt(n):
     except ImportError:
         return None
 gc, os, sys, time = _opt("gc"), _opt("os"), _opt("sys"), _opt("time")
-K_UP, K_DN, K_OK, K_EX, K_BK = 28, 37, 31, 47, 48
+K_UP, K_DN, K_OK, K_EX, K_BK = 14, 34, 24, 95, 22
 LABELS = {"snake": "Snake", "2048": "2048", "minesweeper": "Minesweeper", "tetris": "Tetris", "checkers": "Checkers (2P)", "chess": "Chess (2P)"}
 ORDER = ["snake", "2048", "minesweeper", "tetris", "checkers", "chess"]
 def _rect(x, y, w, h, c):

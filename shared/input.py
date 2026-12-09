@@ -18,8 +18,8 @@ from shared.display import pump_events, set_key_callback
 KEY_NONE = -1
 KEY_UP = 14
 KEY_DOWN = 34
-KEY_LEFT = 25
-KEY_RIGHT = 23
+KEY_LEFT = 23
+KEY_RIGHT = 25
 KEY_OK = 24
 KEY_EXE = 95
 KEY_BACK = 22
@@ -62,6 +62,11 @@ _PC_TK_KEYMAP = {
 
 _inp_queue = []
 _inp_soft_ticks = 0
+_inp_hw_held = KEY_NONE
+_inp_hw_next_ms = 0
+_HW_REPEAT_KEYS = (KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT)
+_HW_REPEAT_DELAY_MS = 280
+_HW_REPEAT_RATE_MS = 140
 
 
 def inject_key(keycode):
@@ -96,13 +101,13 @@ def sleep_ms(ms):
     global _inp_soft_ticks
     if ms <= 0:
         return
+    _inp_soft_ticks += int(ms)
     if time is not None and hasattr(time, "sleep_ms"):
         time.sleep_ms(int(ms))
     elif time is not None and hasattr(time, "sleep"):
         time.sleep(ms / 1000.0)
     else:
-        _inp_soft_ticks += int(ms)
-        n = int(ms) * 60
+        n = int(ms) * 250
         while n > 0:
             n -= 1
 
@@ -124,14 +129,25 @@ def ticks_diff(t1, t0):
 
 
 def get_key():
+    global _inp_hw_held, _inp_hw_next_ms
     if _inp_queue:
         return _inp_queue.pop(0)
     if _INP_HAS_CASIOPLOT:
         if hasattr(casioplot, "getkey"):
-            k = casioplot.getkey()
-            if k is None or k <= 0:
+            raw = casioplot.getkey()
+            if raw is None or raw <= 0:
+                _inp_hw_held = KEY_NONE
                 return KEY_NONE
-            return int(k)
+            k = int(raw)
+            now = ticks_ms()
+            if k != _inp_hw_held:
+                _inp_hw_held = k
+                _inp_hw_next_ms = now + _HW_REPEAT_DELAY_MS
+                return k
+            if k in _HW_REPEAT_KEYS and ticks_diff(now, _inp_hw_next_ms) >= 0:
+                _inp_hw_next_ms = now + _HW_REPEAT_RATE_MS
+                return k
+            return KEY_NONE
         return KEY_NONE
     pump_events()
     if _inp_queue:

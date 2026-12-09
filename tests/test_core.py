@@ -70,6 +70,54 @@ class TestSharedCore(unittest.TestCase):
         keytest_main.main()
         self.assertGreater(display.get_draw_ops(), 0)
 
+    def test_hw_key_edge_trigger_and_repeat(self):
+        self.assertEqual(inp.KEY_LEFT, 23)
+        self.assertEqual(inp.KEY_RIGHT, 25)
+        fake_now = [1000]
+        fake_key = [inp.KEY_RIGHT]
+
+        class _FakeCP:
+            @staticmethod
+            def getkey():
+                return fake_key[0]
+
+        orig_cp, orig_has, orig_ticks = inp.casioplot, inp._INP_HAS_CASIOPLOT, inp.ticks_ms
+        try:
+            inp.casioplot = _FakeCP
+            inp._INP_HAS_CASIOPLOT = True
+            inp._inp_hw_held = inp.KEY_NONE
+            inp.ticks_ms = lambda: fake_now[0]
+
+            # Initial press triggers once
+            self.assertEqual(inp.get_key(), inp.KEY_RIGHT)
+            # Held within initial delay -> suppressed
+            fake_now[0] = 1100
+            self.assertEqual(inp.get_key(), inp.KEY_NONE)
+            # Past initial delay (280ms) -> repeats once
+            fake_now[0] = 1280
+            self.assertEqual(inp.get_key(), inp.KEY_RIGHT)
+            # Within repeat interval (140ms) -> suppressed
+            fake_now[0] = 1350
+            self.assertEqual(inp.get_key(), inp.KEY_NONE)
+            # Past repeat interval -> repeats again
+            fake_now[0] = 1420
+            self.assertEqual(inp.get_key(), inp.KEY_RIGHT)
+
+            # Release resets immediately
+            fake_key[0] = None
+            self.assertEqual(inp.get_key(), inp.KEY_NONE)
+            fake_key[0] = inp.KEY_OK
+            fake_now[0] = 1430
+            self.assertEqual(inp.get_key(), inp.KEY_OK)
+            # Non-arrow keys NEVER auto-repeat while held
+            fake_now[0] = 3000
+            self.assertEqual(inp.get_key(), inp.KEY_NONE)
+        finally:
+            inp.casioplot = orig_cp
+            inp._INP_HAS_CASIOPLOT = orig_has
+            inp.ticks_ms = orig_ticks
+            inp._inp_hw_held = inp.KEY_NONE
+
     def test_bundler_and_launcher_constraints(self):
         proc = subprocess.run(
             [sys.executable, str(ROOT / "tools" / "bundle.py")],

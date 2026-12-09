@@ -59,18 +59,25 @@ def _launch(content_dir, mod_name):
     return HINT
 def main():
     content_dir, games = _find_games()
-    sel = 0
+    sel, last_k = 0, 0
     _draw_all(games, sel)
     while games:
         k = casioplot.getkey() if (casioplot and hasattr(casioplot, "getkey")) else None
         if not k or k <= 0:
+            last_k = 0
             if not casioplot: break
             if time and hasattr(time, "sleep"): time.sleep(0.02)
             continue
+        if k == last_k:
+            if time and hasattr(time, "sleep"): time.sleep(0.02)
+            continue
+        last_k = k
         prev = sel
         if k == K_UP: sel = (sel - 1) % len(games)
         elif k == K_DN: sel = (sel + 1) % len(games)
-        elif k == K_OK or k == K_EX: _draw_all(games, sel, _launch(content_dir, games[sel][1]))
+        elif k == K_OK or k == K_EX:
+            _draw_all(games, sel, _launch(content_dir, games[sel][1]))
+            last_k = K_BK
         elif k == K_BK: break
         if sel != prev:
             _draw_row(games, prev, sel)

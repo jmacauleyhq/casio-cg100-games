@@ -31,6 +31,8 @@ from shared.input import (
     KEY_RIGHT,
     KEY_OK,
     KEY_EXE,
+    KEY_SHIFT,
+    KEY_OPTN,
     is_confirm_key,
     is_back_key,
     wait_key,
@@ -122,17 +124,117 @@ SQ_LAST_DARK = (148, 146, 62)
 SQ_SELECTED = (95, 165, 230)
 SQ_CHECK = (210, 60, 60)
 
-W_FILL = (250, 248, 240)
-W_EDGE = (25, 28, 36)
-W_TEXT = (20, 22, 30)
+W_FILL = (252, 250, 242)
+W_EDGE = (24, 24, 32)
+W_SHADE = (192, 188, 174)
 
-B_FILL = (28, 32, 42)
-B_EDGE = (225, 228, 236)
-B_TEXT = (250, 250, 255)
+B_FILL = (26, 30, 40)
+B_EDGE = (232, 234, 242)
+B_SHADE = (86, 94, 114)
 
 LEGAL_DOT = (35, 165, 70)
 LEGAL_RING = (20, 90, 35)
 CAPTURE_RING = (225, 55, 55)
+
+# 15x14 8-bit pixel-art chess sprites: '#' outline, 'O' fill, '+' shade/detail
+_PIECE_SPRITES = {
+    P_PAWN: (
+        "...............",
+        "......###......",
+        ".....#OOO#.....",
+        "....#OOOO+#....",
+        "....#OOOO+#....",
+        ".....#OO+#.....",
+        "......###......",
+        ".....#OO+#.....",
+        ".....#OO+#.....",
+        "....#OOOO+#....",
+        "...#OOOOOO+#...",
+        "...#+++++++#...",
+        "..#OOOOOOOOO#..",
+        "..###########..",
+    ),
+    P_ROOK: (
+        "..###.###.###..",
+        "..#O#.#O#.#O#..",
+        "..#O###O###O#..",
+        "..#OOOOOOOO+#..",
+        "...#+++++++#...",
+        "....#OOOO+#....",
+        "....#OOOO+#....",
+        "....#OOOO+#....",
+        "....#OOOO+#....",
+        "....#OOOO+#....",
+        "...#OOOOOO+#...",
+        "...#+++++++#...",
+        "..#OOOOOOOOO#..",
+        "..###########..",
+    ),
+    P_KNIGHT: (
+        ".....###.......",
+        "....#OO##......",
+        "...#OOOOO##....",
+        "..#OO+OOOO+#...",
+        ".#OOOOOOO++#...",
+        ".#OO####O++#...",
+        "..##...#OO+#...",
+        "......#OOO+#...",
+        ".....#OOOO+#...",
+        "....#OOOOO+#...",
+        "...#OOOOOO+#...",
+        "...#+++++++#...",
+        "..#OOOOOOOOO#..",
+        "..###########..",
+    ),
+    P_BISHOP: (
+        "......###......",
+        "......#O#......",
+        ".....#OOO#.....",
+        "....#OO+OO#....",
+        "...#OOO+OO+#...",
+        "...#OO+++O+#...",
+        "...#OOO+OO+#...",
+        "....#OOOO+#....",
+        ".....#+++#.....",
+        "....#OOOO+#....",
+        "...#OOOOOO+#...",
+        "...#+++++++#...",
+        "..#OOOOOOOOO#..",
+        "..###########..",
+    ),
+    P_QUEEN: (
+        ".#....###....#.",
+        "#O#..#OOO#..#O#",
+        ".#O#.#O+O#.#O#.",
+        ".#OO##OOO##OO#.",
+        "..#OO+OOO+OO#..",
+        "..#OOOOOOOO+#..",
+        "...#OOOOOO+#...",
+        "...#+++++++#...",
+        "....#OOOO+#....",
+        "....#OOOO+#....",
+        "...#OOOOOO+#...",
+        "...#+++++++#...",
+        "..#OOOOOOOOO#..",
+        "..###########..",
+    ),
+    P_KING: (
+        "......###......",
+        ".....##O##.....",
+        ".....#OOO#.....",
+        ".....##O##.....",
+        "...###OOO###...",
+        "..#OO+OOO+OO#..",
+        "..#OOOOOOOO+#..",
+        "..#OO+++++O+#..",
+        "...#OOOOOO+#...",
+        "....#OOOO+#....",
+        "...#OOOOOO+#...",
+        "...#+++++++#...",
+        "..#OOOOOOOOO#..",
+        "..###########..",
+    ),
+}
 
 _CAP_ORDER = (P_QUEEN, P_ROOK, P_BISHOP, P_KNIGHT, P_PAWN)
 _PROMO_LABELS = (
@@ -165,12 +267,54 @@ def _checked_king_idx(state):
     return -1
 
 
-def draw_square(state, idx, cursor_idx, selected_idx, legal_dests, check_king_idx):
-    """Draw a single 21x21 board square with piece, highlights, and cursor."""
+def _draw_piece_sprite(sx, sy, piece):
+    """Draw a 15x14 8-bit pixel-art chess piece centered inside a 21x21 square."""
+    pt = piece if piece > 0 else -piece
+    sprite = _PIECE_SPRITES.get(pt)
+    if sprite is None:
+        return
+    if piece > 0:
+        c_edge = W_EDGE
+        c_fill = W_FILL
+        c_shade = W_SHADE
+    else:
+        c_edge = B_EDGE
+        c_fill = B_FILL
+        c_shade = B_SHADE
+
+    ox = sx + 3
+    oy = sy + 4
+    for ry in range(len(sprite)):
+        row_str = sprite[ry]
+        py = oy + ry
+        x = 0
+        n = len(row_str)
+        while x < n:
+            ch = row_str[x]
+            if ch == ".":
+                x += 1
+                continue
+            x0 = x
+            x += 1
+            while x < n and row_str[x] == ch:
+                x += 1
+            if ch == "#":
+                col = c_edge
+            elif ch == "O":
+                col = c_fill
+            else:
+                col = c_shade
+            fill_rect(ox + x0, py, x - x0, 1, col)
+
+
+def draw_square(state, idx, cursor_idx, selected_idx, legal_dests, check_king_idx, flipped=False):
+    """Draw a single 21x21 board square with 8-bit sprite, highlights, and cursor."""
     row = idx // 8
     col = idx % 8
-    sx = BOARD_X + col * SQ_SIZE
-    sy = BOARD_Y + row * SQ_SIZE
+    s_row = 7 - row if flipped else row
+    s_col = 7 - col if flipped else col
+    sx = BOARD_X + s_col * SQ_SIZE
+    sy = BOARD_Y + s_row * SQ_SIZE
     is_light = ((row + col) & 1) == 0
 
     # Determine background color
@@ -187,20 +331,10 @@ def draw_square(state, idx, cursor_idx, selected_idx, legal_dests, check_king_id
 
     fill_rect(sx, sy, SQ_SIZE, SQ_SIZE, bg)
 
-    # Draw piece badge if occupied
+    # Draw 8-bit piece sprite if occupied
     piece = state["board"][idx]
     if piece != EMPTY:
-        cx = sx + 10
-        cy = sy + 10
-        ch = piece_char(piece)
-        if piece > 0:
-            fill_circle(cx, cy, 7, W_EDGE)
-            fill_circle(cx, cy, 6, W_FILL)
-            draw_string(sx + 7, sy + 5, ch, W_TEXT, "medium")
-        else:
-            fill_circle(cx, cy, 7, B_EDGE)
-            fill_circle(cx, cy, 6, B_FILL)
-            draw_string(sx + 7, sy + 5, ch, B_TEXT, "medium")
+        _draw_piece_sprite(sx, sy, piece)
 
     # Draw legal move indicator
     if idx in legal_dests:
@@ -216,23 +350,27 @@ def draw_square(state, idx, cursor_idx, selected_idx, legal_dests, check_king_id
         draw_rect(sx, sy, SQ_SIZE, SQ_SIZE, c_col, 2)
 
 
-def draw_board_squares(state, cursor_idx, selected_idx, legal_dests):
-    """Redraw all 64 squares (used on init or after closing a popup)."""
+def draw_board_squares(state, cursor_idx, selected_idx, legal_dests, flipped=False):
+    """Redraw all 64 squares (used on init, board flip, or after closing a popup)."""
     chk_idx = _checked_king_idx(state)
     for i in range(64):
-        draw_square(state, i, cursor_idx, selected_idx, legal_dests, chk_idx)
+        draw_square(state, i, cursor_idx, selected_idx, legal_dests, chk_idx, flipped)
 
 
-def draw_board_labels():
-    """Draw static board border and rank (1-8) / file (a-h) labels."""
+def draw_board_labels(flipped=False):
+    """Draw board border and rank (1-8) / file (a-h) labels matching board orientation."""
+    fill_rect(0, BOARD_Y, BOARD_X - 1, 8 * SQ_SIZE, BG_COLOR)
+    fill_rect(BOARD_X, BOARD_Y + 8 * SQ_SIZE + 1, 8 * SQ_SIZE, 10, BG_COLOR)
     draw_rect(BOARD_X - 1, BOARD_Y - 1, 8 * SQ_SIZE + 2, 8 * SQ_SIZE + 2, DARK_GRAY, 1)
     for r in range(8):
-        draw_string(4, BOARD_Y + r * SQ_SIZE + 6, str(8 - r), LIGHT_GRAY, "small")
+        rk = str(r + 1) if flipped else str(8 - r)
+        draw_string(4, BOARD_Y + r * SQ_SIZE + 6, rk, LIGHT_GRAY, "small")
     for c in range(8):
-        draw_string(BOARD_X + c * SQ_SIZE + 7, BOARD_Y + 8 * SQ_SIZE + 1, chr(97 + c), LIGHT_GRAY, "small")
+        fl = chr(104 - c) if flipped else chr(97 + c)
+        draw_string(BOARD_X + c * SQ_SIZE + 7, BOARD_Y + 8 * SQ_SIZE + 1, fl, LIGHT_GRAY, "small")
 
 
-def draw_side_panel(state, selected_idx, legal_dests):
+def draw_side_panel(state, selected_idx, legal_dests, auto_flip=True):
     """Redraw the right-hand info panel contents without clearing the screen."""
     fill_rect(PANEL_X + 1, PANEL_Y + 1, PANEL_W - 2, PANEL_H - 2, UI_PANEL_BG)
 
@@ -277,10 +415,11 @@ def draw_side_panel(state, selected_idx, legal_dests):
 
     draw_hline(PANEL_X + 6, 130, PANEL_W - 12, DARK_GRAY)
 
-    draw_string(PANEL_X + 8, 137, "D-Pad: Move cursor", LIGHT_GRAY, "small")
-    draw_string(PANEL_X + 8, 150, "OK/EXE: Pick / Place", LIGHT_GRAY, "small")
+    draw_string(PANEL_X + 8, 137, "D-Pad: Move  OK:Pick", LIGHT_GRAY, "small")
+    draw_string(PANEL_X + 8, 150, "SHIFT: Flip board", LIGHT_GRAY, "small")
     draw_string(PANEL_X + 8, 163, "BACK: Cancel / Menu", LIGHT_GRAY, "small")
-    draw_string(PANEL_X + 8, 176, "2P Pass & Play", CYAN, "small")
+    flip_lbl = "Auto-Flip: ON" if auto_flip else "Auto-Flip: OFF"
+    draw_string(PANEL_X + 8, 176, flip_lbl, CYAN if auto_flip else GRAY, "small")
 
 
 def _status_text(state, selected_idx):
@@ -302,25 +441,25 @@ def _status_text(state, selected_idx):
     return turn_name + ": Pick piece (BACK:Menu)"
 
 
-def draw_full_screen(state, cursor_idx, selected_idx, legal_dests):
+def draw_full_screen(state, cursor_idx, selected_idx, legal_dests, flipped=False, auto_flip=True):
     """Draw static chrome, board, side panel, and status bar once on game start."""
     clear_screen(BG_COLOR)
     draw_header("CHESS", "2P Pass & Play")
-    draw_board_labels()
+    draw_board_labels(flipped)
     draw_box(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, UI_PANEL_BG, DARK_GRAY, 1)
-    draw_board_squares(state, cursor_idx, selected_idx, legal_dests)
-    draw_side_panel(state, selected_idx, legal_dests)
+    draw_board_squares(state, cursor_idx, selected_idx, legal_dests, flipped)
+    draw_side_panel(state, selected_idx, legal_dests, auto_flip)
     draw_status_bar(_status_text(state, selected_idx))
     show_screen()
 
 
-def redraw_after_popup(state, cursor_idx, selected_idx, legal_dests):
+def redraw_after_popup(state, cursor_idx, selected_idx, legal_dests, flipped=False, auto_flip=True):
     """Restore board, labels, side panel, and status bar after a popup without clear_screen."""
     draw_header("CHESS", "2P Pass & Play")
-    draw_board_labels()
+    draw_board_labels(flipped)
     draw_box(PANEL_X, PANEL_Y, PANEL_W, PANEL_H, UI_PANEL_BG, DARK_GRAY, 1)
-    draw_board_squares(state, cursor_idx, selected_idx, legal_dests)
-    draw_side_panel(state, selected_idx, legal_dests)
+    draw_board_squares(state, cursor_idx, selected_idx, legal_dests, flipped)
+    draw_side_panel(state, selected_idx, legal_dests, auto_flip)
     draw_status_bar(_status_text(state, selected_idx))
     show_screen()
 
@@ -365,18 +504,21 @@ def choose_promotion():
             show_screen()
 
 
-def show_pause_popup():
-    """Show Pause/Exit popup. Returns 'resume', 'restart', or 'exit'."""
-    draw_popup("CHESS PAUSED", ["OK: Resume", "EXE: Restart", "BACK: Exit"])
-    show_screen()
+def show_pause_popup(auto_flip=True):
+    """Show Pause/Exit popup with Auto-Flip toggle. Returns (action, auto_flip)."""
     while True:
+        af_txt = "SHIFT: Auto-Flip " + ("[ON]" if auto_flip else "[OFF]")
+        draw_popup("CHESS PAUSED", ["OK: Resume", af_txt, "EXE: Restart", "BACK: Exit"])
+        show_screen()
         k = wait_key()
         if k == KEY_OK:
-            return "resume"
+            return "resume", auto_flip
         if k == KEY_EXE:
-            return "restart"
-        if is_back_key(k):
-            return "exit"
+            return "restart", auto_flip
+        if k == KEY_SHIFT or k == KEY_OPTN:
+            auto_flip = not auto_flip
+        elif is_back_key(k):
+            return "exit", auto_flip
 
 
 def _game_over_popup_info(state):
@@ -393,12 +535,14 @@ def _game_over_popup_info(state):
 
 def main():
     """Run the 2-player pass-and-play Chess game loop."""
+    auto_flip = True
     while True:
         state = create_game()
         cursor_idx = 52  # e2
         selected_idx = -1
         legal_dests = []
-        draw_full_screen(state, cursor_idx, selected_idx, legal_dests)
+        flipped = False
+        draw_full_screen(state, cursor_idx, selected_idx, legal_dests, flipped, auto_flip)
 
         restart_requested = False
         while True:
@@ -406,24 +550,30 @@ def main():
             dirty = set()
             panel_dirty = False
             status_dirty = False
+            full_board_dirty = False
 
-            # Cursor navigation
+            # Cursor navigation (remapped to screen orientation when flipped)
             if k in (KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT):
                 r = cursor_idx // 8
                 c = cursor_idx % 8
+                step = -1 if flipped else 1
                 if k == KEY_UP:
-                    r = (r - 1) % 8
+                    r = (r - step) % 8
                 elif k == KEY_DOWN:
-                    r = (r + 1) % 8
+                    r = (r + step) % 8
                 elif k == KEY_LEFT:
-                    c = (c - 1) % 8
+                    c = (c - step) % 8
                 else:
-                    c = (c + 1) % 8
+                    c = (c + step) % 8
                 new_cursor = r * 8 + c
                 if new_cursor != cursor_idx:
                     dirty.add(cursor_idx)
                     dirty.add(new_cursor)
                     cursor_idx = new_cursor
+
+            elif k == KEY_SHIFT or k == KEY_OPTN:
+                flipped = not flipped
+                full_board_dirty = True
 
             elif is_confirm_key(k):
                 if selected_idx < 0:
@@ -455,7 +605,7 @@ def main():
                             promo = choose_promotion()
                             if promo == 0:
                                 # Cancelled promotion dialog -> restore board and keep selection
-                                redraw_after_popup(state, cursor_idx, selected_idx, legal_dests)
+                                redraw_after_popup(state, cursor_idx, selected_idx, legal_dests, flipped, auto_flip)
                                 continue
 
                         # Record squares that need incremental redraw
@@ -499,10 +649,18 @@ def main():
                         if new_chk >= 0:
                             dirty.add(new_chk)
 
+                        # Auto-flip board on turn change unless game is over
+                        if auto_flip and not is_game_over(state):
+                            want_flip = state["turn"] != SIDE_WHITE
+                            if want_flip != flipped:
+                                flipped = want_flip
+                                full_board_dirty = True
+
                         if promo != 0:
                             # Promotion dialog covered center of screen
-                            redraw_after_popup(state, cursor_idx, selected_idx, legal_dests)
+                            redraw_after_popup(state, cursor_idx, selected_idx, legal_dests, flipped, auto_flip)
                             dirty.clear()
+                            full_board_dirty = False
                         else:
                             panel_dirty = True
                             status_dirty = True
@@ -534,22 +692,29 @@ def main():
                     panel_dirty = True
                     status_dirty = True
                 else:
-                    action = show_pause_popup()
+                    action, new_af = show_pause_popup(auto_flip)
+                    auto_flip = new_af
+                    if auto_flip:
+                        flipped = state["turn"] != SIDE_WHITE
                     if action == "exit":
                         return
                     if action == "restart":
                         restart_requested = True
                         break
-                    redraw_after_popup(state, cursor_idx, selected_idx, legal_dests)
+                    redraw_after_popup(state, cursor_idx, selected_idx, legal_dests, flipped, auto_flip)
                     continue
 
             # Incremental screen update
-            if dirty or panel_dirty or status_dirty:
-                chk_idx = _checked_king_idx(state)
-                for sq in dirty:
-                    draw_square(state, sq, cursor_idx, selected_idx, legal_dests, chk_idx)
+            if full_board_dirty or dirty or panel_dirty or status_dirty:
+                if full_board_dirty:
+                    draw_board_labels(flipped)
+                    draw_board_squares(state, cursor_idx, selected_idx, legal_dests, flipped)
+                elif dirty:
+                    chk_idx = _checked_king_idx(state)
+                    for sq in dirty:
+                        draw_square(state, sq, cursor_idx, selected_idx, legal_dests, chk_idx, flipped)
                 if panel_dirty:
-                    draw_side_panel(state, selected_idx, legal_dests)
+                    draw_side_panel(state, selected_idx, legal_dests, auto_flip)
                 if status_dirty:
                     draw_status_bar(_status_text(state, selected_idx))
                 show_screen()

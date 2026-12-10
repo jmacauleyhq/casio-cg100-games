@@ -267,6 +267,67 @@ class TestCheckersHeadlessAndBundle(unittest.TestCase):
         _, _, open_pause2 = checkers_main.handle_back(ui_state)
         self.assertTrue(open_pause2)
 
+    def test_move_locked_selector_and_board_flip(self):
+        # 1. Selecting piece at (5,2) immediately locks cursor onto a legal target
+        ui_state = checkers_main.create_ui_state()
+        piece_idx = rules.rc_to_idx(5, 2)
+        t_left = rules.rc_to_idx(4, 1)
+        t_right = rules.rc_to_idx(4, 3)
+        checkers_main.handle_confirm(ui_state)
+        self.assertEqual(ui_state["selected"], piece_idx)
+        self.assertEqual(ui_state["cursor"], t_left)
+
+        # RIGHT snaps directly to (4,3); LEFT snaps back to (4,1); never leaves legal targets
+        checkers_main.move_cursor(ui_state, 0, 1)
+        self.assertEqual(ui_state["cursor"], t_right)
+        checkers_main.move_cursor(ui_state, 0, -1)
+        self.assertEqual(ui_state["cursor"], t_left)
+        checkers_main.move_cursor(ui_state, -1, 0)
+        self.assertIn(ui_state["cursor"], (t_left, t_right))
+
+        # BACK cancels selection and returns cursor to the piece
+        checkers_main.handle_back(ui_state)
+        self.assertEqual(ui_state["selected"], -1)
+        self.assertEqual(ui_state["cursor"], piece_idx)
+
+        # 2. King with 4 diagonal targets navigates directionally across all 4
+        g = _empty_game(rules.PLAYER_1)
+        king_pos = rules.rc_to_idx(3, 4)
+        g["board"][king_pos] = rules.P1_KING
+        g["board"][rules.rc_to_idx(0, 1)] = rules.P2_MAN
+        rules.check_winner(g)
+        ui_k = checkers_main.create_ui_state(game=g, auto_flip=False)
+        ui_k["cursor"] = king_pos
+        checkers_main.handle_confirm(ui_k)
+        # Visual order: UL=(2,3), UR=(2,5), DL=(4,3), DR=(4,5)
+        self.assertEqual(ui_k["cursor"], rules.rc_to_idx(2, 3))
+        checkers_main.move_cursor(ui_k, 0, 1)  # RIGHT -> UR
+        self.assertEqual(ui_k["cursor"], rules.rc_to_idx(2, 5))
+        checkers_main.move_cursor(ui_k, 1, 0)  # DOWN -> DR
+        self.assertEqual(ui_k["cursor"], rules.rc_to_idx(4, 5))
+        checkers_main.move_cursor(ui_k, 0, -1)  # LEFT -> DL
+        self.assertEqual(ui_k["cursor"], rules.rc_to_idx(4, 3))
+        checkers_main.move_cursor(ui_k, -1, 0)  # UP -> UL
+        self.assertEqual(ui_k["cursor"], rules.rc_to_idx(2, 3))
+
+        # 3. Screen-oriented D-pad movement when board is flipped
+        ui_f = checkers_main.create_ui_state(auto_flip=True)
+        ui_f["flipped"] = True
+        ui_f["cursor"] = rules.rc_to_idx(3, 4)
+        # Pressing UP on screen when flipped moves toward higher logical row (3 -> 4)
+        checkers_main.move_cursor(ui_f, -1, 0)
+        self.assertEqual(ui_f["cursor"], rules.rc_to_idx(4, 4))
+        # Pressing RIGHT on screen when flipped moves toward lower logical col (4 -> 3)
+        checkers_main.move_cursor(ui_f, 0, 1)
+        self.assertEqual(ui_f["cursor"], rules.rc_to_idx(4, 3))
+
+        # 4. Pause popup toggles Auto-Flip via SHIFT
+        inp.clear_key_queue()
+        inp.inject_keys([inp.KEY_SHIFT, inp.KEY_OK])
+        action, af = checkers_main._run_pause_popup(True)
+        self.assertEqual(action, "resume")
+        self.assertFalse(af)
+
     def test_headless_main_smoke_move_pause_restart_exit(self):
         # Sequence:
         # 1. Select P1 piece at (5,2) via OK

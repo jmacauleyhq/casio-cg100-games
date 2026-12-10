@@ -47,6 +47,10 @@ def set_headless(flag=True):
     _disp_headless = bool(flag)
 
 
+def is_headless():
+    return _disp_headless
+
+
 def set_key_callback(fn, keymap=None):
     # PC_TK_START
     global _disp_key_callback, _disp_tk_keymap

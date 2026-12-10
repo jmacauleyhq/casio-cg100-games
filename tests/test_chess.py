@@ -422,6 +422,59 @@ class TestChessHeadlessAndBundle(unittest.TestCase):
         inp.inject_keys([inp.KEY_BACK])
         self.assertEqual(chess_main.choose_promotion(), 0)
 
+    def test_eight_bit_piece_sprites_valid_and_draw(self):
+        expected_types = (
+            rules.P_PAWN,
+            rules.P_ROOK,
+            rules.P_KNIGHT,
+            rules.P_BISHOP,
+            rules.P_QUEEN,
+            rules.P_KING,
+        )
+        for pt in expected_types:
+            self.assertIn(pt, chess_main._PIECE_SPRITES)
+            grid = chess_main._PIECE_SPRITES[pt]
+            self.assertEqual(len(grid), 14)
+            for row in grid:
+                self.assertEqual(len(row), 15)
+                self.assertTrue(set(row).issubset({".", "#", "O", "+"}))
+            display.reset_draw_ops()
+            chess_main._draw_piece_sprite(14, 21, pt)
+            chess_main._draw_piece_sprite(35, 21, -pt)
+            self.assertGreater(display.get_draw_ops(), 20)
+
+    def test_board_flip_manual_and_pause_toggle(self):
+        # Play e2-e4 (auto-flips to Black), flip manually via SHIFT, open Pause,
+        # toggle Auto-Flip OFF via SHIFT, resume via OK, then exit cleanly.
+        inp.inject_keys([
+            inp.KEY_OK,
+            inp.KEY_UP,
+            inp.KEY_UP,
+            inp.KEY_OK,       # e2-e4 -> Black's turn (auto-flipped)
+            inp.KEY_SHIFT,    # manual flip back
+            inp.KEY_DOWN,     # move cursor
+            inp.KEY_BACK,     # pause menu
+            inp.KEY_SHIFT,    # toggle Auto-Flip OFF
+            inp.KEY_OK,       # resume
+            inp.KEY_BACK,     # pause menu
+            inp.KEY_BACK,     # exit
+        ])
+        clear_calls = []
+        orig_clear = chess_main.clear_screen
+        chess_main.clear_screen = lambda c=None: (clear_calls.append(c), orig_clear(c))
+        try:
+            chess_main.main()
+        finally:
+            chess_main.clear_screen = orig_clear
+        self.assertEqual(len(clear_calls), 1)
+
+        # Direct test of pause popup Auto-Flip toggle
+        inp.clear_key_queue()
+        inp.inject_keys([inp.KEY_SHIFT, inp.KEY_OK])
+        action, af = chess_main.show_pause_popup(True)
+        self.assertEqual(action, "resume")
+        self.assertFalse(af)
+
     def test_bundle_validates_chess(self):
         proc = subprocess.run(
             [sys.executable, str(ROOT / "tools" / "bundle.py")],

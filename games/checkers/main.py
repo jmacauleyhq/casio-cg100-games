@@ -27,6 +27,8 @@ from shared.input import (
     KEY_RIGHT,
     KEY_OK,
     KEY_EXE,
+    KEY_SHIFT,
+    KEY_OPTN,
     is_confirm_key,
     is_back_key,
     wait_key,
@@ -89,7 +91,7 @@ CROWN_BADGE = (78, 52, 14)
 CROWN_GOLD = (245, 205, 42)
 
 
-def create_ui_state(game=None):
+def create_ui_state(game=None, auto_flip=True):
     """Create UI interaction state wrapping a Checkers game dict."""
     if game is None:
         game = create_game()
@@ -99,7 +101,24 @@ def create_ui_state(game=None):
         "selected": -1,
         "targets": [],
         "notice": "",
+        "auto_flip": bool(auto_flip),
+        "flipped": (game["turn"] != PLAYER_1) if auto_flip else False,
     }
+
+
+def _board_to_screen(r, c, flipped):
+    if flipped:
+        return BOARD_SIZE - 1 - r, BOARD_SIZE - 1 - c
+    return r, c
+
+
+def _sort_targets_visual(targets, flipped):
+    """Order legal target squares left-to-right, top-to-bottom in screen coordinates."""
+    def _key(idx):
+        r, c = idx_to_rc(idx)
+        sr, sc = _board_to_screen(r, c, flipped)
+        return (sr, sc)
+    return sorted(targets, key=_key)
 
 
 def _draw_piece(cx, cy, piece):
@@ -128,8 +147,9 @@ def _draw_piece(cx, cy, piece):
 def _draw_square(ui_state, idx):
     """Redraw a single square with highlights, piece, and cursor border."""
     r, c = idx_to_rc(idx)
-    px = BOARD_X + c * CELL
-    py = BOARD_Y + r * CELL
+    sr, sc = _board_to_screen(r, c, ui_state["flipped"])
+    px = BOARD_X + sc * CELL
+    py = BOARD_Y + sr * CELL
     is_sel = idx == ui_state["selected"]
     is_target = idx in ui_state["targets"]
     is_cursor = idx == ui_state["cursor"]
@@ -157,7 +177,8 @@ def _draw_square(ui_state, idx):
         _draw_piece(px + CELL // 2, py + CELL // 2, piece)
 
     if is_cursor:
-        draw_rect(px, py, CELL, CELL, YELLOW, 2)
+        c_col = CYAN if is_target else YELLOW
+        draw_rect(px, py, CELL, CELL, c_col, 2)
 
 
 def _draw_panel_static():
@@ -168,9 +189,9 @@ def _draw_panel_static():
     draw_string(PANEL_X + 10, PANEL_Y + 52, "PIECES", LIGHT_GRAY, "small")
     draw_hline(PANEL_X + 8, PANEL_Y + 94, PANEL_W - 16, BOARD_BORDER)
     draw_hline(PANEL_X + 8, PANEL_Y + 126, PANEL_W - 16, BOARD_BORDER)
-    draw_string(PANEL_X + 10, PANEL_Y + 132, "D-Pad: Move", LIGHT_GRAY, "small")
-    draw_string(PANEL_X + 10, PANEL_Y + 144, "OK/EXE: Pick/Move", LIGHT_GRAY, "small")
-    draw_string(PANEL_X + 10, PANEL_Y + 156, "BACK: Cancel/Menu", LIGHT_GRAY, "small")
+    draw_string(PANEL_X + 10, PANEL_Y + 131, "OK:Pick/Move", LIGHT_GRAY, "small")
+    draw_string(PANEL_X + 10, PANEL_Y + 143, "SHIFT:Flip board", LIGHT_GRAY, "small")
+    draw_string(PANEL_X + 10, PANEL_Y + 155, "BACK:Cancel/Menu", LIGHT_GRAY, "small")
 
 
 def _draw_panel_dynamic(ui_state):
@@ -210,11 +231,11 @@ def _draw_panel_dynamic(ui_state):
         msg = ui_state["notice"]
         col = ORANGE
     elif ui_state["selected"] >= 0:
-        msg = "Pick destination"
+        msg = "Pick move (" + str(len(ui_state["targets"])) + ")"
         col = GREEN
     else:
-        msg = "Select a piece"
-        col = LIGHT_GRAY
+        msg = "Flip:ON" if ui_state["auto_flip"] else "Flip:OFF"
+        col = CYAN if ui_state["auto_flip"] else LIGHT_GRAY
     draw_string(PANEL_X + 10, PANEL_Y + 104, msg, col, "small")
 
 
@@ -245,12 +266,71 @@ def _redraw_dirty(ui_state, dirty, update_panel=False):
         show_screen()
 
 
+def _redraw_board_all(ui_state, update_panel=True):
+    """Redraw all 64 squares (e.g., on board flip) without calling clear_screen()."""
+    for idx in range(NUM_SQUARES):
+        _draw_square(ui_state, idx)
+    if update_panel:
+        _draw_panel_dynamic(ui_state)
+    show_screen()
+
+
 def move_cursor(ui_state, dr, dc):
-    """Move cursor clamped within 8x8 board; return set of dirty square indices."""
+    """Move cursor in screen directions (dr, dc).
+
+    When a piece is selected, the selector locks onto its legal destination squares
+    and D-pad moves directly between those legal moves.
+    """
     old_idx = ui_state["cursor"]
+    flipped = ui_state["flipped"]
+
+    # Move-locked target selection when a piece is selected
+    if ui_state["selected"] >= 0 and ui_state["targets"]:
+        targets = ui_state["targets"]
+        if len(targets) == 1:
+            if old_idx != targets[0]:
+                ui_state["cursor"] = targets[0]
+                return {old_idx, targets[0]}
+            return set()
+
+        cur = old_idx if old_idx in targets else targets[0]
+        cr, cc = idx_to_rc(cur)
+        csr, csc = _board_to_screen(cr, cc, flipped)
+
+        # Pick best target strictly in the pressed screen direction
+        best_idx = -1
+        best_score = None
+        for t in targets:
+            if t == cur:
+                continue
+            tr, tc = idx_to_rc(t)
+            tsr, tsc = _board_to_screen(tr, tc, flipped)
+            dsr = tsr - csr
+            dsc = tsc - csc
+            dot = dsr * dr + dsc * dc
+            if dot > 0:
+                perp = abs(dsr * dc - dsc * dr)
+                score = (perp, dot)
+                if best_score is None or score < best_score:
+                    best_score = score
+                    best_idx = t
+
+        if best_idx < 0:
+            # Wrap/cycle through legal targets so every move is reachable with any D-pad press
+            pos = targets.index(cur)
+            step = -1 if (dc < 0 or dr < 0) else 1
+            best_idx = targets[(pos + step) % len(targets)]
+
+        if best_idx == old_idx:
+            return set()
+        ui_state["cursor"] = best_idx
+        return {old_idx, best_idx}
+
+    # Free navigation across 8x8 board (oriented to current screen view)
     r, c = idx_to_rc(old_idx)
-    nr = r + dr
-    nc = c + dc
+    step = -1 if flipped else 1
+    nr = r + dr * step
+    nc = c + dc * step
     if nr < 0:
         nr = 0
     elif nr >= BOARD_SIZE:
@@ -267,7 +347,7 @@ def move_cursor(ui_state, dr, dc):
 
 
 def _select_piece(ui_state, idx):
-    """Attempt to select piece at idx; return (dirty_set, selected_ok)."""
+    """Attempt to select piece at idx and lock selector to its legal targets."""
     game = ui_state["game"]
     moves = get_legal_moves_for_piece(
         game["board"], game["turn"], idx, game["must_jump_from"]
@@ -276,14 +356,17 @@ def _select_piece(ui_state, idx):
         return set(), False
 
     dirty = set()
+    if ui_state["cursor"] >= 0:
+        dirty.add(ui_state["cursor"])
     if ui_state["selected"] >= 0:
         dirty.add(ui_state["selected"])
     for t in ui_state["targets"]:
         dirty.add(t)
 
-    targets = [mv[1] for mv in moves]
+    targets = _sort_targets_visual([mv[1] for mv in moves], ui_state["flipped"])
     ui_state["selected"] = idx
     ui_state["targets"] = targets
+    ui_state["cursor"] = targets[0]
     ui_state["notice"] = ""
     dirty.add(idx)
     for t in targets:
@@ -328,9 +411,12 @@ def handle_confirm(ui_state):
             next_moves = get_legal_moves_for_piece(
                 board, turn, idx, game["must_jump_from"]
             )
-            next_targets = [mv[1] for mv in next_moves]
+            next_targets = _sort_targets_visual(
+                [mv[1] for mv in next_moves], ui_state["flipped"]
+            )
             ui_state["selected"] = idx
             ui_state["targets"] = next_targets
+            ui_state["cursor"] = next_targets[0]
             dirty.add(idx)
             for t in next_targets:
                 dirty.add(t)
@@ -371,9 +457,11 @@ def handle_back(ui_state):
     """Handle BACK key. Return (dirty_set, panel_dirty, open_pause_popup)."""
     game = ui_state["game"]
     if ui_state["selected"] >= 0 and game["must_jump_from"] < 0:
-        dirty = {ui_state["selected"]}
+        sel = ui_state["selected"]
+        dirty = {sel, ui_state["cursor"]}
         for t in ui_state["targets"]:
             dirty.add(t)
+        ui_state["cursor"] = sel
         ui_state["selected"] = -1
         ui_state["targets"] = []
         ui_state["notice"] = ""
@@ -381,20 +469,23 @@ def handle_back(ui_state):
     return set(), False, True
 
 
-def _run_pause_popup():
-    """Show Pause/Exit popup and return 'resume', 'restart', or 'exit'."""
-    draw_popup("Paused", ["OK: Resume", "EXE: Restart", "BACK: Exit"])
-    show_screen()
+def _run_pause_popup(auto_flip=True):
+    """Show Pause/Exit popup with Auto-Flip toggle. Returns (action, auto_flip)."""
     while True:
+        af_txt = "SHIFT: Auto-Flip " + ("[ON]" if auto_flip else "[OFF]")
+        draw_popup("Paused", ["OK: Resume", af_txt, "EXE: Restart", "BACK: Exit"])
+        show_screen()
         k = wait_key()
         if k == KEY_NONE:
-            return "exit"
+            return "exit", auto_flip
         if k == KEY_OK:
-            return "resume"
+            return "resume", auto_flip
         if k == KEY_EXE:
-            return "restart"
-        if is_back_key(k):
-            return "exit"
+            return "restart", auto_flip
+        if k == KEY_SHIFT or k == KEY_OPTN:
+            auto_flip = not auto_flip
+        elif is_back_key(k):
+            return "exit", auto_flip
 
 
 def _handle_game_over(game):
@@ -429,23 +520,43 @@ def main():
         elif k == KEY_RIGHT:
             dirty = move_cursor(ui_state, 0, 1)
             _redraw_dirty(ui_state, dirty, update_panel=False)
+        elif k == KEY_SHIFT or k == KEY_OPTN:
+            ui_state["flipped"] = not ui_state["flipped"]
+            if ui_state["targets"]:
+                ui_state["targets"] = _sort_targets_visual(
+                    ui_state["targets"], ui_state["flipped"]
+                )
+            _redraw_board_all(ui_state, update_panel=False)
         elif is_confirm_key(k):
             dirty, panel_dirty, res = handle_confirm(ui_state)
-            _redraw_dirty(ui_state, dirty, update_panel=panel_dirty)
+            board_flipped = False
+            if res is not None and not res["chain"] and not ui_state["game"]["game_over"]:
+                if ui_state["auto_flip"]:
+                    want_flip = ui_state["game"]["turn"] != PLAYER_1
+                    if want_flip != ui_state["flipped"]:
+                        ui_state["flipped"] = want_flip
+                        board_flipped = True
+            if board_flipped:
+                _redraw_board_all(ui_state, update_panel=True)
+            else:
+                _redraw_dirty(ui_state, dirty, update_panel=panel_dirty)
             if ui_state["game"]["game_over"]:
                 if _handle_game_over(ui_state["game"]):
-                    ui_state = create_ui_state()
+                    ui_state = create_ui_state(auto_flip=ui_state["auto_flip"])
                     _draw_full(ui_state, full_clear=True)
                 else:
                     break
         elif is_back_key(k):
             dirty, panel_dirty, open_pause = handle_back(ui_state)
             if open_pause:
-                action = _run_pause_popup()
+                action, new_af = _run_pause_popup(ui_state["auto_flip"])
+                ui_state["auto_flip"] = new_af
+                if new_af:
+                    ui_state["flipped"] = ui_state["game"]["turn"] != PLAYER_1
                 if action == "exit":
                     break
                 if action == "restart":
-                    ui_state = create_ui_state()
+                    ui_state = create_ui_state(auto_flip=new_af)
                     _draw_full(ui_state, full_clear=True)
                 else:
                     _draw_full(ui_state, full_clear=False)

@@ -135,6 +135,51 @@ class TestSharedCore(unittest.TestCase):
         self.assertTrue(keytest_bundle.exists())
         ast.parse(keytest_bundle.read_text(encoding="utf-8"))
 
+    def test_launcher_boot_splash_and_loading_card(self):
+        from launcher import launcher as lnch
+
+        events = []
+
+        class _FakeCP:
+            @staticmethod
+            def clear_screen():
+                events.append("clear")
+
+            @staticmethod
+            def show_screen():
+                events.append("show")
+
+            @staticmethod
+            def set_pixel(x, y, c):
+                pass
+
+            @staticmethod
+            def draw_string(x, y, s, c, sz):
+                events.append(("text", s))
+
+            @staticmethod
+            def getkey():
+                return 0
+
+        orig_cp = lnch.casioplot
+        orig_sleep = lnch._sleep
+        try:
+            lnch.casioplot = _FakeCP
+            lnch._sleep = lambda sec: None
+            lnch._boot_splash()
+            self.assertIn(("text", "CG100 ARCADE"), events)
+            self.assertGreaterEqual(events.count("show"), 2)
+
+            events.clear()
+            lnch._loading_card("Chess (2P)", "chess", 35)
+            lnch._loading_card("Chess (2P)", "chess", 100)
+            self.assertIn(("text", "LOADING GAME..."), events)
+            self.assertIn(("text", "Chess (2P)"), events)
+            self.assertEqual(events.count("show"), 2)
+        finally:
+            lnch.casioplot = orig_cp
+            lnch._sleep = orig_sleep
+
 
 if __name__ == "__main__":
     unittest.main()

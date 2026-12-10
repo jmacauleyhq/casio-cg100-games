@@ -110,6 +110,36 @@ class TestGame2048Logic(unittest.TestCase):
             4, 8, 8, 16,
         ])
 
+    def test_slide_board_moves_tracking_and_merges(self):
+        board = [
+            2, 0, 2, 4,
+            0, 0, 0, 8,
+            0, 0, 0, 0,
+            0, 0, 0, 0,
+        ]
+        out, pts, moved, moves, merged = g2048.slide_board_moves(board, "left")
+        self.assertTrue(moved)
+        self.assertEqual(pts, 4)
+        self.assertEqual(out[:8], [4, 4, 0, 0, 8, 0, 0, 0])
+        self.assertIn((2, 0, 2), moves)
+        self.assertIn((3, 1, 4), moves)
+        self.assertIn((7, 4, 8), moves)
+        self.assertEqual(merged, [0])
+
+        board_v = [
+            0, 0, 0, 0,
+            0, 0, 0, 0,
+            4, 0, 0, 0,
+            4, 0, 0, 0,
+        ]
+        out_v, pts_v, moved_v, moves_v, merged_v = g2048.slide_board_moves(board_v, "up")
+        self.assertTrue(moved_v)
+        self.assertEqual(pts_v, 8)
+        self.assertEqual(out_v[0], 8)
+        self.assertIn((8, 0, 4), moves_v)
+        self.assertIn((12, 0, 4), moves_v)
+        self.assertEqual(merged_v, [0])
+
     def test_double_merge_prevention(self):
         # [2, 2, 2, 2] -> [4, 4, 0, 0] (not [8, 0, 0, 0])
         board = [

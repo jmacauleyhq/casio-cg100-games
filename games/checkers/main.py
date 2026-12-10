@@ -103,6 +103,8 @@ def create_ui_state(game=None, auto_flip=True):
         "notice": "",
         "auto_flip": bool(auto_flip),
         "flipped": (game["turn"] != PLAYER_1) if auto_flip else False,
+        "screen_cache": [None] * NUM_SQUARES,
+        "panel_cache": {},
     }
 
 
@@ -154,22 +156,35 @@ def _draw_piece(cx, cy, piece):
         fill_rect(cx + 3, cy - 1, 1, 2, CROWN_GOLD)
 
 
-def _draw_square(ui_state, idx):
-    """Redraw a single square with highlights, piece, and cursor border."""
+def _square_visual_key(ui_state, idx):
     r, c = idx_to_rc(idx)
-    sr, sc = _board_to_screen(r, c, ui_state["flipped"])
-    px = BOARD_X + sc * CELL
-    py = BOARD_Y + sr * CELL
     is_sel = idx == ui_state["selected"]
     is_target = idx in ui_state["targets"]
     is_cursor = idx == ui_state["cursor"]
-
     if (r + c) % 2 == 0:
         bg = LIGHT_SQ
     elif is_sel:
         bg = SEL_SQ
     else:
         bg = DARK_SQ
+    piece = ui_state["game"]["board"][idx]
+    c_col = (CYAN if is_target else YELLOW) if is_cursor else None
+    return (bg, is_sel, is_target, piece, c_col)
+
+
+def _draw_square(ui_state, idx):
+    """Redraw a single square with highlights, piece, and cursor border (skipping cached matches)."""
+    r, c = idx_to_rc(idx)
+    sr, sc = _board_to_screen(r, c, ui_state["flipped"])
+    s_idx = sr * BOARD_SIZE + sc
+    vkey = _square_visual_key(ui_state, idx)
+    scache = ui_state["screen_cache"]
+    if scache[s_idx] == vkey:
+        return
+
+    bg, is_sel, is_target, piece, c_col = vkey
+    px = BOARD_X + sc * CELL
+    py = BOARD_Y + sr * CELL
 
     fill_rect(px, py, CELL, CELL, bg)
 
@@ -182,13 +197,26 @@ def _draw_square(ui_state, idx):
         fill_circle(cx, cy, 3, GREEN)
         draw_circle(cx, cy, 4, WHITE)
 
-    piece = ui_state["game"]["board"][idx]
     if piece != EMPTY:
         _draw_piece(px + CELL // 2, py + CELL // 2, piece)
 
-    if is_cursor:
-        c_col = CYAN if is_target else YELLOW
+    if c_col is not None:
         draw_rect(px, py, CELL, CELL, c_col, 2)
+
+    scache[s_idx] = vkey
+
+
+def _draw_cursor_border_only(ui_state, idx):
+    """Fast 2px border-only redraw when moving cursor without altering pieces."""
+    r, c = idx_to_rc(idx)
+    sr, sc = _board_to_screen(r, c, ui_state["flipped"])
+    s_idx = sr * BOARD_SIZE + sc
+    vkey = _square_visual_key(ui_state, idx)
+    bg, _, _, _, c_col = vkey
+    px = BOARD_X + sc * CELL
+    py = BOARD_Y + sr * CELL
+    draw_rect(px, py, CELL, CELL, c_col if c_col is not None else bg, 2)
+    ui_state["screen_cache"][s_idx] = vkey
 
 
 def _draw_panel_static():
@@ -205,32 +233,34 @@ def _draw_panel_static():
 
 
 def _draw_panel_dynamic(ui_state):
-    """Redraw only the dynamic turn, count, and status regions in the side panel."""
+    """Redraw only the changed turn, count, and status strips in the side panel."""
     game = ui_state["game"]
     turn = game["turn"]
+    pcache = ui_state["panel_cache"]
 
-    # Turn indicator
-    fill_rect(PANEL_X + 6, PANEL_Y + 20, PANEL_W - 12, 22, UI_PANEL_BG)
-    swatch_x = PANEL_X + 18
-    swatch_y = PANEL_Y + 31
-    if turn == PLAYER_1:
-        fill_circle(swatch_x, swatch_y, 6, P1_FILL)
-        draw_circle(swatch_x, swatch_y, 6, P1_RING)
-        draw_string(PANEL_X + 32, PANEL_Y + 24, "P1: RED", WHITE, "medium")
-    else:
-        fill_circle(swatch_x, swatch_y, 6, P2_FILL)
-        draw_circle(swatch_x, swatch_y, 6, P2_RING)
-        draw_string(PANEL_X + 32, PANEL_Y + 24, "P2: WHITE", WHITE, "medium")
+    if pcache.get("turn") != turn:
+        fill_rect(PANEL_X + 6, PANEL_Y + 20, PANEL_W - 12, 22, UI_PANEL_BG)
+        swatch_x = PANEL_X + 18
+        swatch_y = PANEL_Y + 31
+        if turn == PLAYER_1:
+            fill_circle(swatch_x, swatch_y, 6, P1_FILL)
+            draw_circle(swatch_x, swatch_y, 6, P1_RING)
+            draw_string(PANEL_X + 32, PANEL_Y + 24, "P1: RED", WHITE, "medium")
+        else:
+            fill_circle(swatch_x, swatch_y, 6, P2_FILL)
+            draw_circle(swatch_x, swatch_y, 6, P2_RING)
+            draw_string(PANEL_X + 32, PANEL_Y + 24, "P2: WHITE", WHITE, "medium")
+        pcache["turn"] = turn
 
-    # Piece counts
-    fill_rect(PANEL_X + 6, PANEL_Y + 64, PANEL_W - 12, 26, UI_PANEL_BG)
-    fill_circle(PANEL_X + 16, PANEL_Y + 71, 4, P1_FILL)
-    draw_string(PANEL_X + 26, PANEL_Y + 66, "Red:   " + str(game["p1_count"]), WHITE, "small")
-    fill_circle(PANEL_X + 16, PANEL_Y + 84, 4, P2_FILL)
-    draw_string(PANEL_X + 26, PANEL_Y + 79, "White: " + str(game["p2_count"]), WHITE, "small")
+    cnt_key = (game["p1_count"], game["p2_count"])
+    if pcache.get("cnt") != cnt_key:
+        fill_rect(PANEL_X + 6, PANEL_Y + 64, PANEL_W - 12, 26, UI_PANEL_BG)
+        fill_circle(PANEL_X + 16, PANEL_Y + 71, 4, P1_FILL)
+        draw_string(PANEL_X + 26, PANEL_Y + 66, "Red:   " + str(game["p1_count"]), WHITE, "small")
+        fill_circle(PANEL_X + 16, PANEL_Y + 84, 4, P2_FILL)
+        draw_string(PANEL_X + 26, PANEL_Y + 79, "White: " + str(game["p2_count"]), WHITE, "small")
+        pcache["cnt"] = cnt_key
 
-    # Status / forced jump prompt
-    fill_rect(PANEL_X + 6, PANEL_Y + 98, PANEL_W - 12, 24, UI_PANEL_BG)
     if game["must_jump_from"] >= 0:
         msg = "MULTI-JUMP!"
         col = ORANGE
@@ -246,11 +276,20 @@ def _draw_panel_dynamic(ui_state):
     else:
         msg = "Flip:ON" if ui_state["auto_flip"] else "Flip:OFF"
         col = CYAN if ui_state["auto_flip"] else LIGHT_GRAY
-    draw_string(PANEL_X + 10, PANEL_Y + 104, msg, col, "small")
+    msg_key = (msg, col)
+    if pcache.get("msg") != msg_key:
+        fill_rect(PANEL_X + 6, PANEL_Y + 98, PANEL_W - 12, 24, UI_PANEL_BG)
+        draw_string(PANEL_X + 10, PANEL_Y + 104, msg, col, "small")
+        pcache["msg"] = msg_key
 
 
 def _draw_full(ui_state, full_clear=True):
     """Draw static chrome, board frame, all 64 squares, and side panel."""
+    scache = ui_state["screen_cache"]
+    for i in range(NUM_SQUARES):
+        scache[i] = None
+    ui_state["panel_cache"].clear()
+
     if full_clear:
         clear_screen(BG_COLOR)
         draw_header("Checkers", "2P Pass & Play")
@@ -263,6 +302,15 @@ def _draw_full(ui_state, full_clear=True):
         _draw_square(ui_state, idx)
     _draw_panel_static()
     _draw_panel_dynamic(ui_state)
+    show_screen()
+
+
+def _redraw_cursor_dirty(ui_state, dirty):
+    """Fast border-only redraw for cursor movement."""
+    if not dirty:
+        return
+    for idx in dirty:
+        _draw_cursor_border_only(ui_state, idx)
     show_screen()
 
 
@@ -520,16 +568,16 @@ def main():
 
         if k == KEY_UP:
             dirty = move_cursor(ui_state, -1, 0)
-            _redraw_dirty(ui_state, dirty, update_panel=False)
+            _redraw_cursor_dirty(ui_state, dirty)
         elif k == KEY_DOWN:
             dirty = move_cursor(ui_state, 1, 0)
-            _redraw_dirty(ui_state, dirty, update_panel=False)
+            _redraw_cursor_dirty(ui_state, dirty)
         elif k == KEY_LEFT:
             dirty = move_cursor(ui_state, 0, -1)
-            _redraw_dirty(ui_state, dirty, update_panel=False)
+            _redraw_cursor_dirty(ui_state, dirty)
         elif k == KEY_RIGHT:
             dirty = move_cursor(ui_state, 0, 1)
-            _redraw_dirty(ui_state, dirty, update_panel=False)
+            _redraw_cursor_dirty(ui_state, dirty)
         elif k == KEY_SHIFT or k == KEY_OPTN:
             ui_state["flipped"] = not ui_state["flipped"]
             if ui_state["targets"]:

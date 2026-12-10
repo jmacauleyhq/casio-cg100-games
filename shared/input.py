@@ -65,8 +65,8 @@ _inp_soft_ticks = 0
 _inp_hw_held = KEY_NONE
 _inp_hw_next_ms = 0
 _HW_REPEAT_KEYS = (KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT)
-_HW_REPEAT_DELAY_MS = 280
-_HW_REPEAT_RATE_MS = 140
+_HW_REPEAT_DELAY_MS = 200
+_HW_REPEAT_RATE_MS = 95
 
 
 def inject_key(keycode):
@@ -155,7 +155,7 @@ def get_key():
     return KEY_NONE
 
 
-def wait_key(poll_ms=20, timeout_ms=None):
+def wait_key(poll_ms=10, timeout_ms=None):
     start = ticks_ms() if timeout_ms is not None else 0
     while True:
         k = get_key()

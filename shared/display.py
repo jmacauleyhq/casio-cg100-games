@@ -175,8 +175,9 @@ def fill_rect(x, y, w, h, color):
         return
     if HAS_CASIOPLOT:
         sp = casioplot.set_pixel
+        rx = range(x0, x1)
         for py in range(y0, y1):
-            for px in range(x0, x1):
+            for px in rx:
                 sp(px, py, color)
         return
     _disp_draw_ops += 1

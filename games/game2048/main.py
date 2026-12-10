@@ -305,7 +305,9 @@ def _draw_tile(idx, value):
 def _anim_pause(pc_ms, calc_ms):
     if is_headless():
         return
-    sleep_ms(calc_ms if is_calculator() else pc_ms)
+    ms = calc_ms if is_calculator() else pc_ms
+    if ms > 0:
+        sleep_ms(ms)
 
 
 def _restore_bg_rect(rx, ry, rw, rh):
@@ -327,10 +329,43 @@ def _restore_bg_rect(rx, ry, rw, rh):
 
 
 def _animate_slide(tile_moves):
-    """Animate sliding tiles across 2 crisp interpolation frames using minimal strip erases."""
+    """Animate sliding tiles and return any extra cell indices overlapped mid-slide."""
+    extra_dirty = set()
     if not tile_moves:
-        return
-    # Build per-tile pixel start/end coords
+        return extra_dirty
+
+    # Fast CG100 path: single midpoint 3px gliding frames (~15x fewer pixels, zero double-fill)
+    if is_calculator():
+        mids = []
+        for f_idx, t_idx, val in tile_moves:
+            x0, y0 = _tile_xy(f_idx)
+            x1, y1 = _tile_xy(t_idx)
+            mx = (x0 + x1) // 2
+            my = (y0 + y1) // 2
+            bg = tile_style(val)[0]
+            draw_rect(mx + 2, my + 2, TILE_SIZE - 4, TILE_SIZE - 4, bg, 3)
+            mids.append((mx + 2, my + 2, TILE_SIZE - 4, TILE_SIZE - 4))
+        show_screen()
+
+        # Restore only touched 4px grid gaps and mark overlapped cells for the final single snap
+        for rx, ry, rw, rh in mids:
+            rx2 = rx + rw
+            ry2 = ry + rh
+            for idx in range(CELL_COUNT):
+                cx, cy = _tile_xy(idx)
+                if cx < rx2 and cx + TILE_SIZE > rx and cy < ry2 and cy + TILE_SIZE > ry:
+                    extra_dirty.add(idx)
+            # Clear any 4px vertical/horizontal board gaps crossed by this midpoint box
+            for g in range(1, GRID_SIZE):
+                gx = BOARD_X + g * (TILE_SIZE + TILE_GAP)
+                if gx < rx2 and gx + TILE_GAP > rx:
+                    fill_rect(gx, ry, TILE_GAP, rh, BOARD_BG)
+                gy = BOARD_Y + g * (TILE_SIZE + TILE_GAP)
+                if gy < ry2 and gy + TILE_GAP > ry:
+                    fill_rect(rx, gy, rw, TILE_GAP, BOARD_BG)
+        return extra_dirty
+
+    # Desktop PC path: smooth 2-frame full-tile glide
     tracks = []
     for f_idx, t_idx, val in tile_moves:
         x0, y0 = _tile_xy(f_idx)
@@ -338,7 +373,6 @@ def _animate_slide(tile_moves):
         tracks.append([x0, y0, x1, y1, val, x0, y0])
 
     for num, den in ((2, 5), (4, 5)):
-        # Step 1: erase previous positions cleanly (only uncovered strips or rects)
         for tr in tracks:
             x0, y0, x1, y1, val, px, py = tr
             nx = x0 + ((x1 - x0) * num) // den
@@ -354,44 +388,43 @@ def _animate_slide(tile_moves):
             tr[5] = nx
             tr[6] = ny
 
-        # Step 2: draw all sliding tiles at their new positions
         for tr in tracks:
             _draw_tile_at(tr[5], tr[6], tr[4])
         show_screen()
-        _anim_pause(22, 6)
+        _anim_pause(22, 0)
 
-    # Clear final intermediate positions (including gap overlap) before snapping final grid
     for tr in tracks:
         _restore_bg_rect(tr[5], tr[6], TILE_SIZE, TILE_SIZE)
+    return extra_dirty
 
 
 def _animate_merges(board, merged_indices):
-    """Flash a bright 1-frame highlight halo around newly merged tiles."""
+    """Flash a crisp 1px white outer halo around merged tiles (only 156px per tile)."""
     if not merged_indices:
         return
     for idx in merged_indices:
         tx, ty = _tile_xy(idx)
-        draw_rect(tx - 1, ty - 1, TILE_SIZE + 2, TILE_SIZE + 2, WHITE, 2)
+        draw_rect(tx - 1, ty - 1, TILE_SIZE + 2, TILE_SIZE + 2, WHITE, 1)
     show_screen()
-    _anim_pause(38, 16)
+    _anim_pause(35, 10)
     for idx in merged_indices:
         tx, ty = _tile_xy(idx)
         draw_rect(tx - 1, ty - 1, TILE_SIZE + 2, TILE_SIZE + 2, BOARD_BG, 1)
-        _draw_tile(idx, board[idx])
     show_screen()
 
 
 def _animate_spawn(spawn_idx, value):
-    """Pop a newly spawned tile in from center (14x14 -> 26x26 -> full 38x38)."""
+    """Pop a newly spawned tile in from center."""
     if spawn_idx < 0 or value <= 0:
         return
     tx, ty = _tile_xy(spawn_idx)
     bg = tile_style(value)[0]
-    for sz in (14, 26):
+    sizes = (18,) if is_calculator() else (14, 26)
+    for sz in sizes:
         off = (TILE_SIZE - sz) // 2
         fill_rect(tx + off, ty + off, sz, sz, bg)
         show_screen()
-        _anim_pause(20, 8)
+        _anim_pause(20, 0)
     _draw_tile(spawn_idx, value)
     show_screen()
 
@@ -481,15 +514,14 @@ def main():
             continue
 
         # 1. Animate sliding tiles
-        _animate_slide(tile_moves)
+        dirty_after_slide = _animate_slide(tile_moves)
 
         board = next_board
         score += gained
         if score > best_score:
             best_score = score
 
-        # Snap dirty cells after slide (stationary tiles remain untouched)
-        dirty_after_slide = set()
+        # Snap dirty cells after slide (stationary untouched tiles stay intact)
         for f_idx, t_idx, _ in tile_moves:
             dirty_after_slide.add(f_idx)
             dirty_after_slide.add(t_idx)

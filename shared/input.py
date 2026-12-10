@@ -28,6 +28,9 @@ KEY_SHIFT = 78
 KEY_ALPHA = 77
 KEY_OPTN = 68
 KEY_AC = 44
+# Secondary 2P vertical controls (right-side keys above EXE; recalibrate via keytest.py if needed).
+KEY_P2_UP = 75
+KEY_P2_DOWN = 85
 
 KEY_0 = 71
 KEY_1 = 72
@@ -44,6 +47,7 @@ _KEY_NAMES = {
     KEY_UP: "UP", KEY_DOWN: "DOWN", KEY_LEFT: "LEFT", KEY_RIGHT: "RIGHT",
     KEY_OK: "OK", KEY_EXE: "EXE", KEY_BACK: "BACK", KEY_SHIFT: "SHIFT",
     KEY_ALPHA: "ALPHA", KEY_OPTN: "OPTN", KEY_AC: "AC",
+    KEY_P2_UP: "P2_UP", KEY_P2_DOWN: "P2_DOWN",
     KEY_0: "0", KEY_1: "1", KEY_2: "2", KEY_3: "3", KEY_4: "4",
     KEY_5: "5", KEY_6: "6", KEY_7: "7", KEY_8: "8", KEY_9: "9",
 }
@@ -55,7 +59,8 @@ _PC_TK_KEYMAP = {
     "Return": KEY_OK, "space": KEY_OK, "KP_Enter": KEY_EXE, "e": KEY_EXE, "E": KEY_EXE,
     "Escape": KEY_BACK, "BackSpace": KEY_BACK, "q": KEY_BACK, "Q": KEY_BACK,
     "Shift_L": KEY_SHIFT, "Shift_R": KEY_SHIFT, "f": KEY_SHIFT, "F": KEY_SHIFT,
-    "o": KEY_OPTN, "O": KEY_OPTN, "0": KEY_0, "1": KEY_1, "2": KEY_2, "3": KEY_3,
+    "o": KEY_OPTN, "O": KEY_OPTN, "i": KEY_P2_UP, "I": KEY_P2_UP,
+    "k": KEY_P2_DOWN, "K": KEY_P2_DOWN, "0": KEY_0, "1": KEY_1, "2": KEY_2, "3": KEY_3,
     "4": KEY_4, "5": KEY_5, "6": KEY_6, "7": KEY_7, "8": KEY_8, "9": KEY_9,
 }
 # PC_TK_END
@@ -64,7 +69,7 @@ _inp_queue = []
 _inp_soft_ticks = 0
 _inp_hw_held = KEY_NONE
 _inp_hw_next_ms = 0
-_HW_REPEAT_KEYS = (KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT)
+_HW_REPEAT_KEYS = (KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_P2_UP, KEY_P2_DOWN)
 _HW_REPEAT_DELAY_MS = 200
 _HW_REPEAT_RATE_MS = 95
 

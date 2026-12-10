@@ -41,3 +41,26 @@ You are the Lead Orchestrator for `casio-cg100-games`. Follow `AGENTS.md` strict
    git add .
    git commit --allow-empty -m "chore(release): verify full 6-game fx-CG100 bundle"
    ```
+
+## Phase 5: Parallel 8-Game Expansion (8 Parallel Worktrees)
+1. **Parallel Fan-Out:** Spawn all 8 `game-builder` subagents **simultaneously in parallel** using isolated Git worktrees (`workspace="branch"`), enforcing strict file isolation (`games/<game>/` and `tests/test_<game>.py` only) and the strict No-AI Rule:
+   - **Worker 1 (`pacman`):** `games/pacman/` + `tests/test_pacman.py` — Solo maze arcade with deterministic tile-target ghost states (scatter, chase offsets, frightened mode; no search trees or AI engines).
+   - **Worker 2 (`donkey_kong`):** `games/donkey_kong/` + `tests/test_donkey_kong.py` — Solo 1981 single-screen/multi-stage platformer (ladders, rolling barrels, jump via `OK`/`UP`, hammer pickup).
+   - **Worker 3 (`connect4`):** `games/connect4/` + `tests/test_connect4.py` — 2-player pass-and-play 7×6 disc drop (`LEFT`/`RIGHT` + `OK`).
+   - **Worker 4 (`breakout`):** `games/breakout/` + `tests/test_breakout.py` — Solo brick-breaker (`LEFT`/`RIGHT` paddle, ball angle physics, multi-row colored bricks).
+   - **Worker 5 (`pong`):** `games/pong/` + `tests/test_pong.py` — 2-player simultaneous local duel (`UP`/`DOWN` vs `KEY_P2_UP`/`KEY_P2_DOWN`) plus solo wall-rally practice mode (no CPU bot).
+   - **Worker 6 (`dig_dug`):** `games/dig_dug/` + `tests/test_dig_dug.py` — Solo grid tunneling arcade (digging dirt cells, pump/inflate mechanic, falling rocks).
+   - **Worker 7 (`battleships`):** `games/battleships/` + `tests/test_battleships.py` — 2-player pass-and-play 10×10 naval grid (secret ship placement with "Pass to Player 2" privacy screen, then alternating D-pad + `OK` salvos).
+   - **Worker 8 (`space_invaders`):** `games/space_invaders/` + `tests/test_space_invaders.py` — Solo fixed-shooter (marching alien formation, destructible shields, laser via `OK`/`UP`).
+2. **Sequential Merge Pipeline:** Once all 8 workers finish and auto-commit on their branches, sequentially merge every branch into `main` using `git merge --no-ff <branch>` (zero merge conflicts expected due to strict file isolation).
+3. **Register & Bundle All 14 Games:** Update `GAME_MANIFEST` in `tools/bundle.py` and the `GAMES` menu in `launcher/launcher.py` (keeping `launcher.py` strictly `<100` lines with scrollable menu support for all 14 entries), then run:
+   ```bash
+   python tools/bundle.py --strict
+   python -m unittest discover -s tests -v
+   ```
+4. **Verify Full 14-Game Release:** Confirm `dist/games/launcher.py`, `dist/games/keytest.py`, and all 14 bundled scripts in `dist/games/content/` (`snake.py`, `2048.py`, `minesweeper.py`, `tetris.py`, `checkers.py`, `chess.py`, `pacman.py`, `donkey_kong.py`, `connect4.py`, `breakout.py`, `pong.py`, `dig_dug.py`, `battleships.py`, `space_invaders.py`) compile cleanly with `ast.parse` and zero forbidden imports or unsupported Casio builtins.
+5. **Auto-Commit Release:**
+   ```bash
+   git add tools/bundle.py launcher/launcher.py tests/
+   git commit --allow-empty -m "chore(release): verify full 14-game fx-CG100 bundle"
+   ```

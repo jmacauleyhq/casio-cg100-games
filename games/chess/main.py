@@ -42,6 +42,7 @@ from shared.input import (
 from shared.ui import (
     UI_HEADER_H,
     UI_STATUS_H,
+    UI_STATUS_BG,
     UI_PANEL_BG,
     UI_SELECT_BG,
     draw_header,
@@ -422,9 +423,17 @@ def _draw_side_panel_static():
     draw_string(PANEL_X + 8, 137, "D-Pad: Move  OK:Pick", LIGHT_GRAY, "small")
     draw_string(PANEL_X + 8, 150, "SHIFT: Flip board", LIGHT_GRAY, "small")
     draw_string(PANEL_X + 8, 163, "BACK: Cancel / Menu", LIGHT_GRAY, "small")
+    draw_string(PANEL_X + 8, 176, "2P Pass & Play", CYAN, "small")
 
 
-def draw_side_panel(state, selected_idx, legal_dests, auto_flip=True, panel_cache=None):
+def _update_status_text_fast(text):
+    """Update status bar text without redrawing the full 384px bar."""
+    y0 = SCREEN_H - UI_STATUS_H
+    fill_rect(6, y0 + 2, 260, UI_STATUS_H - 3, UI_STATUS_BG)
+    draw_string(6, y0 + 4, str(text), LIGHT_GRAY, "small")
+
+
+def draw_side_panel(state, selected_idx, legal_dests, panel_cache=None):
     """Incrementally redraw only changed fields in the right-hand info panel."""
     if panel_cache is None:
         _draw_side_panel_static()
@@ -481,12 +490,6 @@ def draw_side_panel(state, selected_idx, legal_dests, auto_flip=True, panel_cach
         draw_string(PANEL_X + 8, 115, "B Cap: " + cap_b, LIGHT_GRAY, "small")
         panel_cache["cap"] = cap_key
 
-    if panel_cache.get("af") != auto_flip:
-        fill_rect(PANEL_X + 6, 174, PANEL_W - 12, 14, UI_PANEL_BG)
-        flip_lbl = "Auto-Flip: ON" if auto_flip else "Auto-Flip: OFF"
-        draw_string(PANEL_X + 8, 176, flip_lbl, CYAN if auto_flip else GRAY, "small")
-        panel_cache["af"] = auto_flip
-
 
 def _status_text(state, selected_idx):
     st = state["status"]
@@ -507,7 +510,7 @@ def _status_text(state, selected_idx):
     return turn_name + ": Pick piece (BACK:Menu)"
 
 
-def draw_full_screen(state, cursor_idx, selected_idx, legal_dests, flipped=False, auto_flip=True, screen_cache=None, panel_cache=None):
+def draw_full_screen(state, cursor_idx, selected_idx, legal_dests, flipped=False, screen_cache=None, panel_cache=None):
     """Draw static chrome, board, side panel, and status bar once on game start."""
     if screen_cache is not None:
         for i in range(64):
@@ -519,12 +522,12 @@ def draw_full_screen(state, cursor_idx, selected_idx, legal_dests, flipped=False
     draw_board_labels(flipped)
     _draw_side_panel_static()
     draw_board_squares(state, cursor_idx, selected_idx, legal_dests, flipped, screen_cache)
-    draw_side_panel(state, selected_idx, legal_dests, auto_flip, panel_cache)
+    draw_side_panel(state, selected_idx, legal_dests, panel_cache)
     draw_status_bar(_status_text(state, selected_idx))
     show_screen()
 
 
-def redraw_after_popup(state, cursor_idx, selected_idx, legal_dests, flipped=False, auto_flip=True, screen_cache=None, panel_cache=None):
+def redraw_after_popup(state, cursor_idx, selected_idx, legal_dests, flipped=False, screen_cache=None, panel_cache=None):
     """Restore board, labels, side panel, and status bar after a popup without clear_screen."""
     if screen_cache is not None:
         for i in range(64):
@@ -535,7 +538,7 @@ def redraw_after_popup(state, cursor_idx, selected_idx, legal_dests, flipped=Fal
     draw_board_labels(flipped)
     _draw_side_panel_static()
     draw_board_squares(state, cursor_idx, selected_idx, legal_dests, flipped, screen_cache)
-    draw_side_panel(state, selected_idx, legal_dests, auto_flip, panel_cache)
+    draw_side_panel(state, selected_idx, legal_dests, panel_cache)
     draw_status_bar(_status_text(state, selected_idx))
     show_screen()
 
@@ -580,21 +583,20 @@ def choose_promotion():
             show_screen()
 
 
-def show_pause_popup(auto_flip=True):
-    """Show Pause/Exit popup with Auto-Flip toggle. Returns (action, auto_flip)."""
+def show_pause_popup():
+    """Show Pause/Exit popup. Returns 'resume', 'flip', 'restart', or 'exit'."""
+    draw_popup("CHESS PAUSED", ["OK: Resume", "SHIFT: Flip Board", "EXE: Restart", "BACK: Exit"])
+    show_screen()
     while True:
-        af_txt = "SHIFT: Auto-Flip " + ("[ON]" if auto_flip else "[OFF]")
-        draw_popup("CHESS PAUSED", ["OK: Resume", af_txt, "EXE: Restart", "BACK: Exit"])
-        show_screen()
         k = wait_key()
         if k == KEY_OK:
-            return "resume", auto_flip
-        if k == KEY_EXE:
-            return "restart", auto_flip
+            return "resume"
         if k == KEY_SHIFT or k == KEY_OPTN:
-            auto_flip = not auto_flip
-        elif is_back_key(k):
-            return "exit", auto_flip
+            return "flip"
+        if k == KEY_EXE:
+            return "restart"
+        if is_back_key(k):
+            return "exit"
 
 
 def _game_over_popup_info(state):
@@ -611,7 +613,6 @@ def _game_over_popup_info(state):
 
 def main():
     """Run the 2-player pass-and-play Chess game loop."""
-    auto_flip = True
     while True:
         state = create_game()
         cursor_idx = 52  # e2
@@ -621,7 +622,7 @@ def main():
         screen_cache = [None] * 64
         panel_cache = {}
         last_status = _status_text(state, selected_idx)
-        draw_full_screen(state, cursor_idx, selected_idx, legal_dests, flipped, auto_flip, screen_cache, panel_cache)
+        draw_full_screen(state, cursor_idx, selected_idx, legal_dests, flipped, screen_cache, panel_cache)
 
         restart_requested = False
         while True:
@@ -687,7 +688,7 @@ def main():
                             promo = choose_promotion()
                             if promo == 0:
                                 # Cancelled promotion dialog -> restore board and keep selection
-                                redraw_after_popup(state, cursor_idx, selected_idx, legal_dests, flipped, auto_flip, screen_cache, panel_cache)
+                                redraw_after_popup(state, cursor_idx, selected_idx, legal_dests, flipped, screen_cache, panel_cache)
                                 last_status = _status_text(state, selected_idx)
                                 continue
 
@@ -732,16 +733,9 @@ def main():
                         if new_chk >= 0:
                             dirty.add(new_chk)
 
-                        # Auto-flip board on turn change unless game is over
-                        if auto_flip and not is_game_over(state):
-                            want_flip = state["turn"] != SIDE_WHITE
-                            if want_flip != flipped:
-                                flipped = want_flip
-                                full_board_dirty = True
-
                         if promo != 0:
                             # Promotion dialog covered center of screen
-                            redraw_after_popup(state, cursor_idx, selected_idx, legal_dests, flipped, auto_flip, screen_cache, panel_cache)
+                            redraw_after_popup(state, cursor_idx, selected_idx, legal_dests, flipped, screen_cache, panel_cache)
                             last_status = _status_text(state, selected_idx)
                             dirty.clear()
                             full_board_dirty = False
@@ -776,16 +770,15 @@ def main():
                     panel_dirty = True
                     status_dirty = True
                 else:
-                    action, new_af = show_pause_popup(auto_flip)
-                    auto_flip = new_af
-                    if auto_flip:
-                        flipped = state["turn"] != SIDE_WHITE
+                    action = show_pause_popup()
                     if action == "exit":
                         return
                     if action == "restart":
                         restart_requested = True
                         break
-                    redraw_after_popup(state, cursor_idx, selected_idx, legal_dests, flipped, auto_flip, screen_cache, panel_cache)
+                    if action == "flip":
+                        flipped = not flipped
+                    redraw_after_popup(state, cursor_idx, selected_idx, legal_dests, flipped, screen_cache, panel_cache)
                     last_status = _status_text(state, selected_idx)
                     continue
 
@@ -799,11 +792,11 @@ def main():
                     for sq in dirty:
                         draw_square(state, sq, cursor_idx, selected_idx, legal_dests, chk_idx, flipped, screen_cache)
                 if panel_dirty:
-                    draw_side_panel(state, selected_idx, legal_dests, auto_flip, panel_cache)
+                    draw_side_panel(state, selected_idx, legal_dests, panel_cache)
                 if status_dirty:
                     new_st = _status_text(state, selected_idx)
                     if new_st != last_status:
-                        draw_status_bar(new_st)
+                        _update_status_text_fast(new_st)
                         last_status = new_st
                 show_screen()
 

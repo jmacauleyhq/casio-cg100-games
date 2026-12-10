@@ -91,7 +91,7 @@ CROWN_BADGE = (78, 52, 14)
 CROWN_GOLD = (245, 205, 42)
 
 
-def create_ui_state(game=None, auto_flip=True):
+def create_ui_state(game=None):
     """Create UI interaction state wrapping a Checkers game dict."""
     if game is None:
         game = create_game()
@@ -101,8 +101,7 @@ def create_ui_state(game=None, auto_flip=True):
         "selected": -1,
         "targets": [],
         "notice": "",
-        "auto_flip": bool(auto_flip),
-        "flipped": (game["turn"] != PLAYER_1) if auto_flip else False,
+        "flipped": False,
         "screen_cache": [None] * NUM_SQUARES,
         "panel_cache": {},
     }
@@ -274,8 +273,8 @@ def _draw_panel_dynamic(ui_state):
         msg = "Pick move (" + str(len(ui_state["targets"])) + ")"
         col = GREEN
     else:
-        msg = "Flip:ON" if ui_state["auto_flip"] else "Flip:OFF"
-        col = CYAN if ui_state["auto_flip"] else LIGHT_GRAY
+        msg = "Select a piece"
+        col = LIGHT_GRAY
     msg_key = (msg, col)
     if pcache.get("msg") != msg_key:
         fill_rect(PANEL_X + 6, PANEL_Y + 98, PANEL_W - 12, 24, UI_PANEL_BG)
@@ -527,23 +526,22 @@ def handle_back(ui_state):
     return set(), False, True
 
 
-def _run_pause_popup(auto_flip=True):
-    """Show Pause/Exit popup with Auto-Flip toggle. Returns (action, auto_flip)."""
+def _run_pause_popup():
+    """Show Pause/Exit popup. Returns 'resume', 'flip', 'restart', or 'exit'."""
+    draw_popup("Paused", ["OK: Resume", "SHIFT: Flip Board", "EXE: Restart", "BACK: Exit"])
+    show_screen()
     while True:
-        af_txt = "SHIFT: Auto-Flip " + ("[ON]" if auto_flip else "[OFF]")
-        draw_popup("Paused", ["OK: Resume", af_txt, "EXE: Restart", "BACK: Exit"])
-        show_screen()
         k = wait_key()
         if k == KEY_NONE:
-            return "exit", auto_flip
+            return "exit"
         if k == KEY_OK:
-            return "resume", auto_flip
-        if k == KEY_EXE:
-            return "restart", auto_flip
+            return "resume"
         if k == KEY_SHIFT or k == KEY_OPTN:
-            auto_flip = not auto_flip
-        elif is_back_key(k):
-            return "exit", auto_flip
+            return "flip"
+        if k == KEY_EXE:
+            return "restart"
+        if is_back_key(k):
+            return "exit"
 
 
 def _handle_game_over(game):
@@ -587,36 +585,29 @@ def main():
             _redraw_board_all(ui_state, update_panel=False)
         elif is_confirm_key(k):
             dirty, panel_dirty, res = handle_confirm(ui_state)
-            board_flipped = False
-            if res is not None and not res["chain"] and not ui_state["game"]["game_over"]:
-                if ui_state["auto_flip"]:
-                    want_flip = ui_state["game"]["turn"] != PLAYER_1
-                    if want_flip != ui_state["flipped"]:
-                        ui_state["flipped"] = want_flip
-                        board_flipped = True
-            if board_flipped:
-                _redraw_board_all(ui_state, update_panel=True)
-            else:
-                _redraw_dirty(ui_state, dirty, update_panel=panel_dirty)
+            _redraw_dirty(ui_state, dirty, update_panel=panel_dirty)
             if ui_state["game"]["game_over"]:
                 if _handle_game_over(ui_state["game"]):
-                    ui_state = create_ui_state(auto_flip=ui_state["auto_flip"])
+                    ui_state = create_ui_state()
                     _draw_full(ui_state, full_clear=True)
                 else:
                     break
         elif is_back_key(k):
             dirty, panel_dirty, open_pause = handle_back(ui_state)
             if open_pause:
-                action, new_af = _run_pause_popup(ui_state["auto_flip"])
-                ui_state["auto_flip"] = new_af
-                if new_af:
-                    ui_state["flipped"] = ui_state["game"]["turn"] != PLAYER_1
+                action = _run_pause_popup()
                 if action == "exit":
                     break
                 if action == "restart":
-                    ui_state = create_ui_state(auto_flip=new_af)
+                    ui_state = create_ui_state()
                     _draw_full(ui_state, full_clear=True)
                 else:
+                    if action == "flip":
+                        ui_state["flipped"] = not ui_state["flipped"]
+                        if ui_state["targets"]:
+                            ui_state["targets"] = _sort_targets_visual(
+                                ui_state["targets"], ui_state["flipped"]
+                            )
                     _draw_full(ui_state, full_clear=False)
             else:
                 _redraw_dirty(ui_state, dirty, update_panel=panel_dirty)

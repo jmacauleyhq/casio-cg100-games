@@ -296,7 +296,7 @@ class TestCheckersHeadlessAndBundle(unittest.TestCase):
         g["board"][king_pos] = rules.P1_KING
         g["board"][rules.rc_to_idx(0, 1)] = rules.P2_MAN
         rules.check_winner(g)
-        ui_k = checkers_main.create_ui_state(game=g, auto_flip=False)
+        ui_k = checkers_main.create_ui_state(game=g)
         ui_k["cursor"] = king_pos
         checkers_main.handle_confirm(ui_k)
         # Visual order: UL=(2,3), UR=(2,5), DL=(4,3), DR=(4,5)
@@ -310,8 +310,8 @@ class TestCheckersHeadlessAndBundle(unittest.TestCase):
         checkers_main.move_cursor(ui_k, -1, 0)  # UP -> UL
         self.assertEqual(ui_k["cursor"], rules.rc_to_idx(2, 3))
 
-        # 3. Screen-oriented D-pad movement when board is flipped
-        ui_f = checkers_main.create_ui_state(auto_flip=True)
+        # 3. Screen-oriented D-pad movement when board is manually flipped
+        ui_f = checkers_main.create_ui_state()
         ui_f["flipped"] = True
         ui_f["cursor"] = rules.rc_to_idx(3, 4)
         # Pressing UP on screen when flipped moves toward higher logical row (3 -> 4)
@@ -321,12 +321,10 @@ class TestCheckersHeadlessAndBundle(unittest.TestCase):
         checkers_main.move_cursor(ui_f, 0, 1)
         self.assertEqual(ui_f["cursor"], rules.rc_to_idx(4, 3))
 
-        # 4. Pause popup toggles Auto-Flip via SHIFT
+        # 4. Pause popup supports manual board flip via SHIFT
         inp.clear_key_queue()
-        inp.inject_keys([inp.KEY_SHIFT, inp.KEY_OK])
-        action, af = checkers_main._run_pause_popup(True)
-        self.assertEqual(action, "resume")
-        self.assertFalse(af)
+        inp.inject_keys([inp.KEY_SHIFT])
+        self.assertEqual(checkers_main._run_pause_popup(), "flip")
 
     def test_headless_main_smoke_move_pause_restart_exit(self):
         # Sequence:

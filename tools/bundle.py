@@ -69,6 +69,16 @@ FORBIDDEN_IMPORTS = {
     "asyncio",
 }
 
+# Builtins omitted from stock Casio fx-CG100 MicroPython
+UNSUPPORTED_CASIO_BUILTINS = {
+    "enumerate",
+    "zip",
+    "reversed",
+    "map",
+    "filter",
+    "frozenset",
+}
+
 SHARED_ORDER = ["display", "input", "ui"]
 
 
@@ -270,6 +280,12 @@ def validate_python_code(code, label, allow_pc_fallback=True):
             errors.append(f"{label}:{lineno}: disallowed import '{root}'")
 
     check_nodes(tree.body, False)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            if node.func.id in UNSUPPORTED_CASIO_BUILTINS:
+                errors.append(
+                    f"{label}:{node.lineno}: unsupported Casio MicroPython builtin '{node.func.id}'"
+                )
     if errors:
         raise ValueError("Validation failed:\n  " + "\n  ".join(errors))
 

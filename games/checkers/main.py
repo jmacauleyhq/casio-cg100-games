@@ -113,12 +113,22 @@ def _board_to_screen(r, c, flipped):
 
 
 def _sort_targets_visual(targets, flipped):
-    """Order legal target squares left-to-right, top-to-bottom in screen coordinates."""
-    def _key(idx):
-        r, c = idx_to_rc(idx)
-        sr, sc = _board_to_screen(r, c, flipped)
-        return (sr, sc)
-    return sorted(targets, key=_key)
+    """Order legal target squares top-to-bottom, left-to-right in screen coordinates."""
+    out = list(targets)
+    n = len(out)
+    for i in range(1, n):
+        cur = out[i]
+        r, c = idx_to_rc(cur)
+        k_cur = _board_to_screen(r, c, flipped)
+        j = i - 1
+        while j >= 0:
+            rj, cj = idx_to_rc(out[j])
+            if _board_to_screen(rj, cj, flipped) <= k_cur:
+                break
+            out[j + 1] = out[j]
+            j -= 1
+        out[j + 1] = cur
+    return out
 
 
 def _draw_piece(cx, cy, piece):

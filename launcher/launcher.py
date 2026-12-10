@@ -7,7 +7,8 @@ def _opt(n):
 gc, os, sys, time = _opt("gc"), _opt("os"), _opt("sys"), _opt("time")
 K_UP, K_DN, K_OK, K_EX, K_BK = 14, 34, 24, 95, 22
 GAMES = (("snake", "Snake", (40, 195, 70)), ("2048", "2048", (240, 165, 45)), ("minesweeper", "Minesweeper", (225, 65, 65)), ("tetris", "Tetris", (40, 210, 225)), ("checkers", "Checkers (2P)", (220, 55, 55)), ("chess", "Chess (2P)", (240, 205, 55)))
-BY_MOD = {m: (lbl, col) for m, lbl, col in GAMES}
+BY_MOD = {}
+for _m, _l, _c in GAMES: BY_MOD[_m] = (_l, _c)
 HINT, BG = "UP/DN:Move  OK:Play  BACK:Exit", (18, 22, 30)
 def _rect(x, y, w, h, c):
     if not casioplot: return
@@ -23,21 +24,23 @@ def _find_games():
     if os and hasattr(os, "listdir"):
         for d in ("content", "games/content", "/games/content", "."):
             try:
-                found = {f[:-3] for f in os.listdir(d) if f.endswith(".py") and f[:-3] in BY_MOD}
+                found = [f[:-3] for f in os.listdir(d) if f.endswith(".py") and f[:-3] in BY_MOD]
                 if found: return d, [(lbl, m) for m, lbl, _ in GAMES if m in found]
             except Exception: pass
     return "content", [(lbl, m) for m, lbl, _ in GAMES]
 def _boot_splash():
     if not casioplot: return
     casioplot.clear_screen(); _rect(0, 0, 384, 216, BG)
-    for i, c in enumerate(((40, 210, 225), (240, 205, 55), (225, 70, 140), (40, 195, 70))):
-        _rect(44 + i * 74, 42, 70, 4, c); _rect(44 + i * 74, 170, 70, 4, c)
+    cols = ((40, 210, 225), (240, 205, 55), (225, 70, 140), (40, 195, 70))
+    for i in range(4):
+        _rect(44 + i * 74, 42, 70, 4, cols[i]); _rect(44 + i * 74, 170, 70, 4, cols[i])
     _box(44, 52, 296, 112, (24, 30, 46), (40, 210, 225))
     _text(114, 68, "CG100 ARCADE", (240, 210, 45), "large"); _text(104, 96, "6-IN-1 MICROPYTHON SUITE", (180, 220, 240), "small")
     _box(84, 124, 216, 14, (14, 18, 28), (70, 88, 118)); casioplot.show_screen()
     for step in range(1, 5):
         _rect(88, 128, step * 52, 6, (40, 210, 225) if step < 4 else (40, 195, 70)); casioplot.show_screen()
-        if hasattr(casioplot, "getkey") and casioplot.getkey(): break
+        gk = casioplot.getkey() if hasattr(casioplot, "getkey") else 0
+        if gk and gk > 0: break
         _sleep(0.11)
 def _loading_card(label, mod_name, pct):
     if not casioplot: return

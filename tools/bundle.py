@@ -560,9 +560,16 @@ def bundle_game(game_name, out_path):
 
 def bundle_launcher():
     src = LAUNCHER_SRC.read_text(encoding="utf-8")
-    line_count = len(src.splitlines())
+    lines = src.splitlines()
+    line_count = len(lines)
+    max_line = max((len(l) for l in lines), default=0)
+    byte_size = len(src.encode("utf-8"))
     if line_count >= 100:
         raise ValueError(f"launcher.py must be <100 lines (currently {line_count})")
+    if max_line > 240:
+        raise ValueError(f"launcher.py max line length must be <=240 chars for Casio editor (currently {max_line})")
+    if byte_size > 5400:
+        raise ValueError(f"launcher.py must be <=5400 bytes for Casio editor (currently {byte_size})")
     validate_python_code(src, "dist/games/launcher.py", allow_pc_fallback=False)
     DIST_DIR.mkdir(parents=True, exist_ok=True)
     out = DIST_DIR / "launcher.py"

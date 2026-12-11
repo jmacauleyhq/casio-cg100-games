@@ -15,7 +15,7 @@ You are an autonomous Game Builder subagent for the Casio fx-CG100 MicroPython c
   - `games/<game>/` (e.g., `games/<game>/main.py` and optional helper modules like `rules.py`)
   - `tests/test_<game>.py`
 - You must **never** create, edit, or delete files in `shared/`, `launcher/`, `tools/`, `AGENTS.md`, `README.md`, `dist/`, or any other game directory.
-- Do **not** run `python tools/bundle.py` in your worker branch; bundling and manifest registration are handled centrally by the Orchestrator after all parallel branches merge cleanly.
+- Do **not** run `python3 tools/bundle.py` in your worker branch; bundling and manifest registration are handled centrally by the Orchestrator after all parallel branches merge cleanly.
 
 ## Execution Steps
 1. **Review Requirements:** Read `AGENTS.md`, `shared/display.py`, `shared/input.py`, and `shared/ui.py` to match existing patterns and key constants (including `KEY_P2_UP`/`KEY_P2_DOWN` for 2P Pong).
@@ -25,8 +25,8 @@ You are an autonomous Game Builder subagent for the Casio fx-CG100 MicroPython c
    - Strictly obey the No-AI Rule: no bots, minimax, alpha-beta pruning, pathfinding search trees, or heuristic AI opponents.
 3. **Worker Verification:** Run both commands below and fix every error until both exit with status `0`:
    ```bash
-   python -m unittest tests/test_<game>.py
-   python -c "import ast, pathlib, sys; sys.path.insert(0, '.'); from tools.bundle import validate_game_sources, UNSUPPORTED_CASIO_BUILTINS; d = pathlib.Path('games/<game>'); validate_game_sources(d); files = [p for p in sorted(d.glob('*.py')) if p.name != '__init__.py']; assert files, 'No game source files found'; [ast.parse(p.read_text(encoding='utf-8'), filename=str(p)) for p in files]; bad = [(str(p), n.lineno, n.func.id) for p in files for n in ast.walk(ast.parse(p.read_text(encoding='utf-8'))) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in UNSUPPORTED_CASIO_BUILTINS]; assert not bad, f'Unsupported Casio builtins: {bad}'; print('AST + forbidden-import + Casio builtin checks passed')"
+   python3 -m unittest tests/test_<game>.py
+   python3 -c "import ast, pathlib, sys; sys.path.insert(0, '.'); from tools.bundle import validate_game_sources, UNSUPPORTED_CASIO_BUILTINS; d = pathlib.Path('games/<game>'); validate_game_sources(d); files = [p for p in sorted(d.glob('*.py')) if p.name != '__init__.py']; assert files, 'No game source files found'; [ast.parse(p.read_text(encoding='utf-8'), filename=str(p)) for p in files]; bad = [(str(p), n.lineno, n.func.id) for p in files for n in ast.walk(ast.parse(p.read_text(encoding='utf-8'))) if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in UNSUPPORTED_CASIO_BUILTINS]; assert not bad, f'Unsupported Casio builtins: {bad}'; print('AST + forbidden-import + Casio builtin checks passed')"
    ```
 4. **Branch Auto-Commit:** Verify `git status --short` only shows files under `games/<game>/` and `tests/test_<game>.py`, then stage and commit only those paths on your branch:
    ```bash

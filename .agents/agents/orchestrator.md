@@ -55,8 +55,8 @@ You are the Lead Orchestrator for `casio-cg100-games`. Follow `AGENTS.md` strict
 2. **Sequential Merge Pipeline:** Once all 8 workers finish and auto-commit on their branches, sequentially merge every branch into `main` using `git merge --no-ff <branch>` (zero merge conflicts expected due to strict file isolation).
 3. **Register & Bundle All 14 Games:** Update `GAME_MANIFEST` in `tools/bundle.py` and the `GAMES` menu in `launcher/launcher.py` (keeping `launcher.py` strictly `<100` lines with scrollable menu support for all 14 entries), then run:
    ```bash
-   python tools/bundle.py --strict
-   python -m unittest discover -s tests -v
+   python3 tools/bundle.py --strict
+   python3 -m unittest discover -s tests -v
    ```
 4. **Verify Full 14-Game Release:** Confirm `dist/games/launcher.py`, `dist/games/keytest.py`, and all 14 bundled scripts in `dist/games/content/` (`snake.py`, `2048.py`, `minesweeper.py`, `tetris.py`, `checkers.py`, `chess.py`, `pacman.py`, `donkey_kong.py`, `connect4.py`, `breakout.py`, `pong.py`, `dig_dug.py`, `battleships.py`, `space_invaders.py`) compile cleanly with `ast.parse` and zero forbidden imports or unsupported Casio builtins.
 5. **Auto-Commit Release:**

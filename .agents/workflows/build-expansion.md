@@ -16,7 +16,7 @@ description: Execute Phase 5 to build 8 new fx-CG100 games in parallel worktrees
 3. Wait for all 8 workers to verify their unit tests + `ast.parse`/forbidden-import checks and auto-commit on their branches.
 4. Sequentially merge all 8 worker branches into `main` using `git merge --no-ff <branch>`.
 5. Update `tools/bundle.py` (`GAME_MANIFEST`) and `launcher/launcher.py` (`GAMES`, keeping `<100` lines with scrolling menu support) to include all 14 games.
-6. Run `python tools/bundle.py --strict` and `python -m unittest discover -s tests -v`, confirming all 14 scripts in `dist/games/content/` compile cleanly with zero forbidden imports.
+6. Run `python3 tools/bundle.py --strict` and `python3 -m unittest discover -s tests -v`, confirming all 14 scripts in `dist/games/content/` compile cleanly with zero forbidden imports.
 7. Stage the integration updates and auto-commit the 14-game release:
    ```bash
    git add tools/bundle.py launcher/launcher.py tests/

@@ -22,6 +22,14 @@ GAME_MANIFEST = [
     ("tetris", "tetris.py"),
     ("checkers", "checkers.py"),
     ("chess", "chess.py"),
+    ("pacman", "pacman.py"),
+    ("donkey_kong", "donkey_kong.py"),
+    ("connect4", "connect4.py"),
+    ("breakout", "breakout.py"),
+    ("pong", "pong.py"),
+    ("dig_dug", "dig_dug.py"),
+    ("battleships", "battleships.py"),
+    ("space_invaders", "space_invaders.py"),
 ]
 
 # Allowed MicroPython runtime root imports

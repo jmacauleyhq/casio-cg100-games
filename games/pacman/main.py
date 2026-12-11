@@ -22,6 +22,7 @@ from shared.display import (
     draw_string,
     clear_screen,
     show_screen,
+    is_headless,
 )
 from shared.input import (
     KEY_NONE,
@@ -33,6 +34,7 @@ from shared.input import (
     is_confirm_key,
     is_back_key,
     get_key,
+    get_held_key,
     wait_key,
     sleep_ms,
     ticks_ms,
@@ -122,8 +124,10 @@ GHOST_SPECS = (
 PELLET_POINTS = 10
 POWER_POINTS = 50
 EXTRA_LIFE_SCORE = 2500
-BASE_TICK_MS = 130
-MIN_TICK_MS = 85
+BASE_TICK_MS = 125
+MIN_TICK_MS = 80
+SUB_STEPS = 5
+POWER_COORDS = ((1, 1), (19, 1), (1, 15), (19, 15))
 
 MAZE_TEMPLATE = (
     "#####################",
@@ -768,43 +772,57 @@ def _draw_side_panels(state):
     _update_side_values(state)
 
 
-def _update_side_values(state):
+def _update_side_values(state, cache=None):
     lx = 6
     lw = BOARD_X - 12
     ly = BOARD_Y
 
-    fill_rect(lx + 4, ly + 20, lw - 8, 14, UI_PANEL_BG)
-    draw_string(lx + 6, ly + 21, str(state["score"]), WHITE, "small")
+    if cache is None or cache.get("score") != state["score"]:
+        fill_rect(lx + 4, ly + 20, lw - 8, 14, UI_PANEL_BG)
+        draw_string(lx + 6, ly + 21, str(state["score"]), WHITE, "small")
 
-    fill_rect(lx + 4, ly + 58, lw - 8, 14, UI_PANEL_BG)
-    draw_string(lx + 6, ly + 59, str(state["high_score"]), WHITE, "small")
+    if cache is None or cache.get("high_score") != state["high_score"]:
+        fill_rect(lx + 4, ly + 58, lw - 8, 14, UI_PANEL_BG)
+        draw_string(lx + 6, ly + 59, str(state["high_score"]), WHITE, "small")
 
-    fill_rect(lx + 4, ly + 96, lw - 8, 14, UI_PANEL_BG)
-    draw_string(lx + 6, ly + 97, str(state["level"]), YELLOW, "small")
+    if cache is None or cache.get("level") != state["level"]:
+        fill_rect(lx + 4, ly + 96, lw - 8, 14, UI_PANEL_BG)
+        draw_string(lx + 6, ly + 97, str(state["level"]), YELLOW, "small")
 
-    fill_rect(lx + 4, ly + 134, lw - 8, 14, UI_PANEL_BG)
-    draw_string(lx + 6, ly + 135, str(state["pellets_left"]), LIGHT_GRAY, "small")
+    if cache is None or cache.get("pellets_left") != state["pellets_left"]:
+        fill_rect(lx + 4, ly + 134, lw - 8, 14, UI_PANEL_BG)
+        draw_string(lx + 6, ly + 135, str(state["pellets_left"]), LIGHT_GRAY, "small")
 
     rx = BOARD_X + BOARD_W + 6
     rw = SCREEN_W - rx - 6
-    fill_rect(rx + 4, ly + 22, rw - 8, 20, UI_PANEL_BG)
-    shown_lives = state["lives"]
-    if shown_lives > 5:
-        shown_lives = 5
-    for idx in range(shown_lives):
-        cx = rx + 12 + idx * 13
-        cy = ly + 31
-        fill_circle(cx, cy, 4, PAC_COLOR)
-        fill_rect(cx + 1, cy - 1, 4, 3, UI_PANEL_BG)
+    if cache is None or cache.get("lives") != state["lives"]:
+        fill_rect(rx + 4, ly + 22, rw - 8, 20, UI_PANEL_BG)
+        shown_lives = state["lives"]
+        if shown_lives > 5:
+            shown_lives = 5
+        for idx in range(shown_lives):
+            cx = rx + 12 + idx * 13
+            cy = ly + 31
+            fill_circle(cx, cy, 4, PAC_COLOR)
+            fill_rect(cx + 1, cy - 1, 4, 3, UI_PANEL_BG)
 
-    fill_rect(rx + 4, ly + 68, rw - 8, 16, UI_PANEL_BG)
     if state["fright_ticks"] > 0:
         m_txt = "FRIGHT"
         m_col = CYAN
     else:
         m_txt = state["global_mode"].upper()
         m_col = YELLOW if m_txt == "SCATTER" else RED
-    draw_string(rx + 6, ly + 70, m_txt, m_col, "small")
+    if cache is None or cache.get("mode") != m_txt:
+        fill_rect(rx + 4, ly + 68, rw - 8, 16, UI_PANEL_BG)
+        draw_string(rx + 6, ly + 70, m_txt, m_col, "small")
+
+    if cache is not None:
+        cache["score"] = state["score"]
+        cache["high_score"] = state["high_score"]
+        cache["level"] = state["level"]
+        cache["pellets_left"] = state["pellets_left"]
+        cache["lives"] = state["lives"]
+        cache["mode"] = m_txt
 
 
 def _is_wall_at(grid, col, row):
@@ -845,35 +863,34 @@ def _draw_static_cell(grid, col, row, pulse_on=True):
         fill_circle(px + 5, py + 5, rad, POWER_COLOR)
 
 
-def _draw_pacman(col, row, direction, mouth_open=True):
-    px = BOARD_X + col * CELL_SIZE
-    py = BOARD_Y + row * CELL_SIZE
-    cx = px + 5
-    cy = py + 5
-    fill_circle(cx, cy, 4, PAC_COLOR)
+def _draw_pacman_px(px, py, direction, mouth_open=True):
+    # Fast rounded 8x8 sprite inside 10x10 cell (4 rects instead of slow fill_circle)
+    fill_rect(px + 3, py + 1, 4, 8, PAC_COLOR)
+    fill_rect(px + 2, py + 2, 6, 6, PAC_COLOR)
+    fill_rect(px + 1, py + 3, 8, 4, PAC_COLOR)
     if mouth_open:
         if direction == DIR_RIGHT:
-            fill_rect(cx + 1, cy - 1, 4, 3, PLAYFIELD_BG)
-            fill_rect(cx, cy, 2, 1, PLAYFIELD_BG)
+            fill_rect(px + 5, py + 4, 4, 2, PLAYFIELD_BG)
+            fill_rect(px + 7, py + 3, 2, 4, PLAYFIELD_BG)
         elif direction == DIR_LEFT:
-            fill_rect(cx - 4, cy - 1, 4, 3, PLAYFIELD_BG)
-            fill_rect(cx - 1, cy, 2, 1, PLAYFIELD_BG)
+            fill_rect(px + 1, py + 4, 4, 2, PLAYFIELD_BG)
+            fill_rect(px + 1, py + 3, 2, 4, PLAYFIELD_BG)
         elif direction == DIR_UP:
-            fill_rect(cx - 1, cy - 4, 3, 4, PLAYFIELD_BG)
-            fill_rect(cx, cy - 1, 1, 2, PLAYFIELD_BG)
+            fill_rect(px + 4, py + 1, 2, 4, PLAYFIELD_BG)
+            fill_rect(px + 3, py + 1, 4, 2, PLAYFIELD_BG)
         else:
-            fill_rect(cx - 1, cy + 1, 3, 4, PLAYFIELD_BG)
-            fill_rect(cx, cy, 1, 2, PLAYFIELD_BG)
+            fill_rect(px + 4, py + 5, 2, 4, PLAYFIELD_BG)
+            fill_rect(px + 3, py + 7, 4, 2, PLAYFIELD_BG)
 
 
-def _draw_ghost(ghost, fright_ticks):
-    gx, gy = ghost["pos"]
-    px = BOARD_X + gx * CELL_SIZE
-    py = BOARD_Y + gy * CELL_SIZE
+def _draw_pacman(col, row, direction, mouth_open=True):
+    _draw_pacman_px(BOARD_X + col * CELL_SIZE, BOARD_Y + row * CELL_SIZE, direction, mouth_open)
+
+
+def _draw_ghost_px(px, py, ghost, fright_ticks):
     mode = ghost["mode"]
 
     if mode == "eaten":
-        # Draw eyes only
         fill_rect(px + 2, py + 3, 2, 2, EYE_WHITE)
         fill_rect(px + 6, py + 3, 2, 2, EYE_WHITE)
         fill_rect(px + 3, py + 4, 1, 1, EYE_PUPIL)
@@ -900,7 +917,6 @@ def _draw_ghost(ghost, fright_ticks):
     fill_rect(px + 1, py + 7, 2, 2, body)
     fill_rect(px + 4, py + 7, 2, 2, body)
     fill_rect(px + 7, py + 7, 2, 2, body)
-    # Eyes shifted slightly toward movement direction
     dx, dy = ghost["dir"]
     ox = 1 if dx > 0 else 0
     oy = 1 if dy > 0 else 0
@@ -908,6 +924,37 @@ def _draw_ghost(ghost, fright_ticks):
     fill_rect(px + 6, py + 3, 2, 2, EYE_WHITE)
     fill_rect(px + 2 + ox, py + 3 + oy, 1, 1, EYE_PUPIL)
     fill_rect(px + 6 + ox, py + 3 + oy, 1, 1, EYE_PUPIL)
+
+
+def _draw_ghost(ghost, fright_ticks):
+    gx, gy = ghost["pos"]
+    _draw_ghost_px(BOARD_X + gx * CELL_SIZE, BOARD_Y + gy * CELL_SIZE, ghost, fright_ticks)
+
+
+def _interp_px(prev_pos, cur_pos, sub):
+    x0, y0 = prev_pos
+    x1, y1 = cur_pos
+    # Snap cleanly across horizontal tunnel wraparound
+    if abs(x1 - x0) > 1 or abs(y1 - y0) > 1:
+        return BOARD_X + x1 * CELL_SIZE, BOARD_Y + y1 * CELL_SIZE
+    px = BOARD_X + x0 * CELL_SIZE + ((x1 - x0) * CELL_SIZE * sub) // SUB_STEPS
+    py = BOARD_Y + y0 * CELL_SIZE + ((y1 - y0) * CELL_SIZE * sub) // SUB_STEPS
+    return px, py
+
+
+def _add_px_tiles(tiles, px, py):
+    c0 = (px - BOARD_X) // CELL_SIZE
+    r0 = (py - BOARD_Y) // CELL_SIZE
+    c1 = (px + CELL_SIZE - 1 - BOARD_X) // CELL_SIZE
+    r1 = (py + CELL_SIZE - 1 - BOARD_Y) // CELL_SIZE
+    for r in range(r0, r1 + 1):
+        if r < 0 or r >= ROWS:
+            continue
+        for c in range(c0, c1 + 1):
+            if 0 <= c < COLS:
+                pos = (c, r)
+                if pos not in tiles:
+                    tiles.append(pos)
 
 
 def _draw_entities(state):
@@ -944,7 +991,7 @@ def _draw_initial_board(state):
     show_screen()
 
 
-def _draw_step(state, step_res):
+def _draw_step(state, step_res, hud_cache=None):
     """Incrementally redraw only changed tiles and updated HUD fields."""
     grid = state["grid"]
     pulse_on = (state["tick"] % 4) < 2
@@ -962,20 +1009,53 @@ def _draw_step(state, step_res):
         c, r = to_refresh[idx]
         _draw_static_cell(grid, c, r, pulse_on=pulse_on)
 
-    # Pulse remaining power pellets gently without touching anything else
-    for r in range(ROWS):
-        base = r * COLS
-        for c in range(COLS):
-            if grid[base + c] == TILE_POWER:
-                _draw_static_cell(grid, c, r, pulse_on=pulse_on)
+    # Pulse only the 4 known power-pellet coordinates if still present
+    for idx in range(len(POWER_COORDS)):
+        c, r = POWER_COORDS[idx]
+        if grid[r * COLS + c] == TILE_POWER:
+            _draw_static_cell(grid, c, r, pulse_on=pulse_on)
 
     _draw_entities(state)
 
     if step_res["hud_changed"]:
         _draw_header_right(state)
-        _update_side_values(state)
+        _update_side_values(state, hud_cache)
 
     show_screen()
+
+
+def _draw_subframe(state, prev_pac, prev_ghosts, prev_drawn_px, sub, pulse_on):
+    """Draw smooth sub-tile interpolated positions for Pac-Man and all ghosts."""
+    grid = state["grid"]
+    tiles = []
+    for idx in range(len(prev_drawn_px)):
+        px, py = prev_drawn_px[idx]
+        _add_px_tiles(tiles, px, py)
+
+    pac_px, pac_py = _interp_px(prev_pac, state["pac_pos"], sub)
+    _add_px_tiles(tiles, pac_px, pac_py)
+
+    ghosts = state["ghosts"]
+    g_pxs = []
+    for idx in range(len(ghosts)):
+        gx, gy = _interp_px(prev_ghosts[idx], ghosts[idx]["pos"], sub)
+        g_pxs.append((gx, gy))
+        _add_px_tiles(tiles, gx, gy)
+
+    for idx in range(len(tiles)):
+        c, r = tiles[idx]
+        _draw_static_cell(grid, c, r, pulse_on=pulse_on)
+
+    mouth_open = (sub <= 2) if (state["tick"] % 2 == 0) else (sub >= 3)
+    _draw_pacman_px(pac_px, pac_py, state["pac_dir"], mouth_open=mouth_open)
+    for idx in range(len(ghosts)):
+        gx, gy = g_pxs[idx]
+        _draw_ghost_px(gx, gy, ghosts[idx], state["fright_ticks"])
+
+    new_drawn = [(pac_px, pac_py)]
+    for idx in range(len(g_pxs)):
+        new_drawn.append(g_pxs[idx])
+    return new_drawn
 
 
 def _restore_playfield(state):
@@ -1025,45 +1105,114 @@ def _show_pause_menu():
             return "resume"
 
 
+def _poll_steering(state):
+    """Poll queued keys and live held direction. Returns None, 'exit', 'restart', or 'resumed'."""
+    held = get_held_key()
+    if held in KEY_TO_DIR:
+        queue_direction(state, KEY_TO_DIR[held])
+    for _ in range(8):
+        k = get_key()
+        if k == KEY_NONE:
+            break
+        if is_back_key(k):
+            choice = _show_pause_menu()
+            if choice == "exit":
+                return "exit"
+            if choice == "restart":
+                return "restart"
+            _restore_playfield(state)
+            show_screen()
+            return "resumed"
+        if k in KEY_TO_DIR:
+            queue_direction(state, KEY_TO_DIR[k])
+    return None
+
+
+def _entity_px_list(state):
+    res = [(BOARD_X + state["pac_pos"][0] * CELL_SIZE, BOARD_Y + state["pac_pos"][1] * CELL_SIZE)]
+    ghosts = state["ghosts"]
+    for idx in range(len(ghosts)):
+        gp = ghosts[idx]["pos"]
+        res.append((BOARD_X + gp[0] * CELL_SIZE, BOARD_Y + gp[1] * CELL_SIZE))
+    return res
+
+
 def _play_loop(state):
-    """Run active gameplay loop until exit, restart, or game over."""
+    """Run active gameplay loop with smooth sub-tile interpolation."""
     last_tick = ticks_ms()
+    hud_cache = {}
+    _update_side_values(state, hud_cache)
+    drawn_px = _entity_px_list(state)
+    last_pulse = (state["tick"] % 4) < 2
+
     while not state["game_over"]:
-        for _ in range(8):
-            k = get_key()
-            if k == KEY_NONE:
-                break
-            if is_back_key(k):
-                choice = _show_pause_menu()
-                if choice == "exit":
-                    return "exit"
-                if choice == "restart":
-                    return "restart"
-                _restore_playfield(state)
-                show_screen()
-                last_tick = ticks_ms()
-            elif k in KEY_TO_DIR:
-                queue_direction(state, KEY_TO_DIR[k])
+        act = _poll_steering(state)
+        if act == "exit" or act == "restart":
+            return act
+        if act == "resumed":
+            drawn_px = _entity_px_list(state)
+            last_tick = ticks_ms()
 
         interval = tick_interval_ms(state["level"])
         now = ticks_ms()
         if ticks_diff(now, last_tick) >= interval:
             last_tick = now
+            prev_pac = state["pac_pos"]
+            prev_ghosts = []
+            for idx in range(len(state["ghosts"])):
+                prev_ghosts.append(state["ghosts"][idx]["pos"])
+
             res = step_game(state)
             if res["round_cleared"]:
-                _draw_step(state, res)
+                _draw_step(state, res, hud_cache)
                 advance_level(state)
                 _draw_header_right(state)
                 _draw_side_panels(state)
+                _update_side_values(state, hud_cache)
                 _draw_maze_only(state)
                 show_screen()
+                drawn_px = _entity_px_list(state)
                 last_tick = ticks_ms()
             elif state["game_over"]:
                 return "gameover"
+            elif res["lost_life"] or is_headless():
+                _draw_step(state, res, hud_cache)
+                drawn_px = _entity_px_list(state)
             else:
-                _draw_step(state, res)
+                pulse_on = (state["tick"] % 4) < 2
+                sub_ms = interval // SUB_STEPS
+                if sub_ms < 12:
+                    sub_ms = 12
+                for sub in range(1, SUB_STEPS + 1):
+                    sub_t0 = ticks_ms()
+                    act = _poll_steering(state)
+                    if act == "exit" or act == "restart":
+                        return act
+                    if act == "resumed":
+                        drawn_px = _entity_px_list(state)
+                        break
+                    drawn_px = _draw_subframe(
+                        state, prev_pac, prev_ghosts, drawn_px, sub, pulse_on
+                    )
+                    if sub == SUB_STEPS:
+                        if pulse_on != last_pulse:
+                            last_pulse = pulse_on
+                            grid = state["grid"]
+                            for pidx in range(len(POWER_COORDS)):
+                                pc, pr = POWER_COORDS[pidx]
+                                if grid[pr * COLS + pc] == TILE_POWER:
+                                    _draw_static_cell(grid, pc, pr, pulse_on=pulse_on)
+                        if res["hud_changed"]:
+                            _draw_header_right(state)
+                            _update_side_values(state, hud_cache)
+                    show_screen()
+                    if sub < SUB_STEPS:
+                        elapsed = ticks_diff(ticks_ms(), sub_t0)
+                        if elapsed < sub_ms:
+                            sleep_ms(sub_ms - elapsed)
+                last_tick = ticks_ms()
         else:
-            sleep_ms(10)
+            sleep_ms(8)
     return "gameover"
 
 

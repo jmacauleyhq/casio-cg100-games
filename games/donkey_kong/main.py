@@ -21,6 +21,7 @@ from shared.display import (
     draw_string,
     clear_screen,
     show_screen,
+    is_headless,
 )
 from shared.input import (
     KEY_NONE,
@@ -32,6 +33,7 @@ from shared.input import (
     is_confirm_key,
     is_back_key,
     get_key,
+    get_held_key,
     wait_key,
     sleep_ms,
     ticks_ms,
@@ -84,11 +86,11 @@ KONG_H = 22
 PAULINE_W = 10
 PAULINE_H = 13
 
-FRAME_MS = 35
-RUN_SPEED = 2.6
-RUN_IMPULSE_FRAMES = 4
-CLIMB_SPEED = 2.5
-CLIMB_IMPULSE_FRAMES = 4
+FRAME_MS = 28
+RUN_SPEED = 2.0
+RUN_IMPULSE_FRAMES = 5
+CLIMB_SPEED = 2.0
+CLIMB_IMPULSE_FRAMES = 5
 JUMP_VY = -3.6
 GRAVITY = 0.45
 MAX_FALL_SPEED = 5.0
@@ -966,18 +968,27 @@ def _draw_playfield_rect(state, rx, ry, rw, rh):
     clip = _clip_rect(rx, ry, rw, rh, PLAY_X, PLAY_Y, PLAY_W, PLAY_H)
     if clip is None:
         return
-    fill_rect(clip[0], clip[1], clip[2], clip[3], PLAYFIELD_BG)
+    cx0, cy0, cw, ch = clip
+    cx1 = cx0 + cw
+    cy1 = cy0 + ch
+    fill_rect(cx0, cy0, cw, ch, PLAYFIELD_BG)
     stage = state["stage"]
     for lad in stage["ladders"]:
-        if lad["x"] + 5 >= clip[0] and lad["x"] - 5 < clip[0] + clip[2]:
-            if lad["y_bot"] >= clip[1] and lad["y_top"] < clip[1] + clip[3]:
+        if lad["x"] + 5 >= cx0 and lad["x"] - 5 < cx1:
+            if lad["y_bot"] >= cy0 and lad["y_top"] < cy1:
                 _draw_ladder_clipped(lad, clip)
     for g in stage["girders"]:
-        if g["x1"] >= clip[0] and g["x0"] < clip[0] + clip[2]:
-            _draw_girder_clipped(g, clip)
+        if g["x1"] >= cx0 and g["x0"] < cx1:
+            gy_min = g["y0"] if g["y0"] < g["y1"] else g["y1"]
+            gy_max = g["y1"] if g["y1"] > g["y0"] else g["y0"]
+            if gy_max + 5 >= cy0 and gy_min < cy1:
+                _draw_girder_clipped(g, clip)
     for d in stage["drums"]:
-        _draw_drum_clipped(d, clip)
-    _draw_pauline_clipped(stage["pauline"], clip)
+        if d["x"] + 6 >= cx0 and d["x"] - 6 < cx1 and d["y"] >= cy0 and d["y"] - 16 < cy1:
+            _draw_drum_clipped(d, clip)
+    pl = stage["pauline"]
+    if pl["x"] + 5 >= cx0 and pl["x"] - 5 < cx1 and pl["y"] >= cy0 and pl["y"] - 14 < cy1:
+        _draw_pauline_clipped(pl, clip)
 
 
 def _draw_kong(state):
@@ -1086,6 +1097,9 @@ def _snapshot(state):
     return {
         "px": int(round(p["x"])),
         "py": int(round(p["y"])),
+        "hammer_on": p["hammer_timer"] > 0,
+        "invuln_on": p["invuln_timer"] > 0,
+        "walk_frame": p["walk_frame"],
         "barrels": barrels_pos,
         "hammers": hammers_active,
         "kong_anim": state["kong_throw_anim"] > 0,
@@ -1115,40 +1129,81 @@ def draw_full_scene(state):
 
 
 def render_frame(state, prev):
-    """Incrementally erase previous sprite boxes, redraw sprites, and flip screen."""
-    # Erase player previous bounding box (includes hammer reach)
-    _draw_playfield_rect(state, prev["px"] - 15, prev["py"] - 21, 30, 23)
+    """Incrementally erase only moved sprite boxes, redraw sprites, and flip screen."""
+    p = state["player"]
+    cur_px = int(round(p["x"]))
+    cur_py = int(round(p["y"]))
+    cur_hammer = p["hammer_timer"] > 0
+    cur_invuln = p["invuln_timer"] > 0
+    player_dirty = (
+        cur_px != prev["px"]
+        or cur_py != prev["py"]
+        or cur_hammer
+        or prev.get("hammer_on", False)
+        or cur_invuln
+        or prev.get("invuln_on", False)
+        or p["walk_frame"] != prev.get("walk_frame", -1)
+    )
 
-    # Erase previous barrel bounding boxes
+    erased = []
+    if player_dirty:
+        if prev.get("hammer_on", False):
+            ex, ey, ew, eh = prev["px"] - 15, prev["py"] - 21, 30, 23
+        else:
+            ex, ey, ew, eh = prev["px"] - 4, prev["py"] - 13, 9, 14
+        _draw_playfield_rect(state, ex, ey, ew, eh)
+        erased.append((ex, ey, ex + ew, ey + eh))
+
     for bx, by in prev["barrels"]:
-        _draw_playfield_rect(state, bx - 5, by - 11, 10, 12)
+        ex, ey, ew, eh = bx - 5, by - 11, 10, 12
+        _draw_playfield_rect(state, ex, ey, ew, eh)
+        erased.append((ex, ey, ex + ew, ey + eh))
 
-    # Erase collected hammer pickups
     hammers = state["stage"]["hammers"]
     for idx in range(len(hammers)):
         if prev["hammers"][idx][2] and not hammers[idx]["active"]:
             hx = hammers[idx]["x"]
             hy = hammers[idx]["y"]
             _draw_playfield_rect(state, hx - 5, hy - 6, 10, 12)
+            erased.append((hx - 5, hy - 6, hx + 5, hy + 6))
 
-    # Erase previous floating popup if active
     pop_txt, pop_x, pop_y, pop_was_on = prev["popup"]
     if pop_was_on:
-        _draw_playfield_rect(state, pop_x, pop_y, len(pop_txt) * 6 + 2, 10)
+        pw = len(pop_txt) * 6 + 2
+        _draw_playfield_rect(state, pop_x, pop_y, pw, 10)
+        erased.append((pop_x, pop_y, pop_x + pw, pop_y + 10))
 
-    # Redraw Kong cleanly if animation changed or player/barrel overlapped Kong
     kong = state["stage"]["kong"]
     kx = kong["x"]
     ky = kong["y"]
-    if prev["kong_anim"] != (state["kong_throw_anim"] > 0):
+    kong_dirty = prev["kong_anim"] != (state["kong_throw_anim"] > 0)
+    if kong_dirty:
         _draw_playfield_rect(state, kx - 13, ky - 23, 26, 24)
+    else:
+        for e in erased:
+            if _boxes_overlap(e[0], e[1], e[2], e[3], kx - 13, ky - 23, kx + 13, ky + 1):
+                kong_dirty = True
+                break
 
     for h in hammers:
-        _draw_hammer_pickup(h)
-    _draw_kong(state)
+        if h["active"]:
+            hx = h["x"]
+            hy = h["y"]
+            for e in erased:
+                if _boxes_overlap(e[0], e[1], e[2], e[3], hx - 5, hy - 6, hx + 5, hy + 6):
+                    _draw_hammer_pickup(h)
+                    break
+    if kong_dirty:
+        _draw_kong(state)
     for b in state["barrels"]:
         _draw_barrel(b)
-    _draw_player(state["player"])
+    if player_dirty:
+        _draw_player(p)
+    else:
+        for e in erased:
+            if _boxes_overlap(e[0], e[1], e[2], e[3], cur_px - 5, cur_py - 13, cur_px + 5, cur_py + 1):
+                _draw_player(p)
+                break
 
     if state["popup_timer"] > 0 and state["popup_text"]:
         draw_string(state["popup_x"], state["popup_y"], state["popup_text"], YELLOW, "small")
@@ -1181,6 +1236,7 @@ def main():
         state = new_game()
         prev = draw_full_scene(state)
         last_tick = ticks_ms()
+        pending_key = KEY_NONE
 
         while not state["game_over"]:
             k = get_key()
@@ -1189,12 +1245,23 @@ def main():
                     return
                 prev = draw_full_scene(state)
                 last_tick = ticks_ms()
+                pending_key = KEY_NONE
                 continue
+            if k != KEY_NONE:
+                if k == KEY_OK or pending_key == KEY_NONE:
+                    pending_key = k
 
             now = ticks_ms()
-            if k != KEY_NONE or ticks_diff(now, last_tick) >= FRAME_MS:
+            step_now = ticks_diff(now, last_tick) >= FRAME_MS or (is_headless() and pending_key != KEY_NONE)
+            if step_now:
                 last_tick = now
-                ev = step_game(state, k)
+                step_k = pending_key
+                pending_key = KEY_NONE
+                if step_k == KEY_NONE:
+                    held = get_held_key()
+                    if held in (KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN):
+                        step_k = held
+                ev = step_game(state, step_k)
                 if ev["stage_cleared"]:
                     draw_popup(
                         "STAGE %d CLEAR!" % state["stage_num"],
@@ -1205,6 +1272,7 @@ def main():
                     advance_stage(state)
                     prev = draw_full_scene(state)
                     last_tick = ticks_ms()
+                    pending_key = KEY_NONE
                     continue
                 if ev["lost_life"] and not ev["game_over"]:
                     _draw_playfield_rect(state, PLAY_X, PLAY_Y, PLAY_W, PLAY_H)
@@ -1216,11 +1284,11 @@ def main():
                     show_screen()
                     prev = _snapshot(state)
                     last_tick = ticks_ms()
+                    pending_key = KEY_NONE
                     continue
                 prev = render_frame(state, prev)
-
-            if k == KEY_NONE:
-                sleep_ms(10)
+            else:
+                sleep_ms(6)
 
         retry = show_game_over(
             "GAME OVER",

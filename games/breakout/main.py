@@ -21,6 +21,7 @@ from shared.input import (
     is_confirm_key,
     is_back_key,
     get_key,
+    get_held_key,
     wait_key,
     sleep_ms,
     ticks_ms,
@@ -78,15 +79,21 @@ PADDLE_COLOR = (220, 230, 245)
 PADDLE_EDGE_COLOR = (80, 175, 255)
 
 # Ball & gameplay constants
+_DEG_TO_RAD = 3.141592653589793 / 180.0
 BALL_R = 3
 BALL_COLOR = WHITE
 BASE_BALL_SPEED = 3.2
 SPEED_STEP_PER_LEVEL = 0.35
 MAX_BALL_SPEED = 5.5
-MAX_BOUNCE_RAD = math.radians(62)
-LAUNCH_ANGLE_RAD = math.radians(25)
+MAX_BOUNCE_RAD = 62 * _DEG_TO_RAD
+LAUNCH_ANGLE_RAD = 25 * _DEG_TO_RAD
 INITIAL_LIVES = 3
 FRAME_MS = 30
+
+
+def _ceil_int(val):
+    i = int(val)
+    return i + 1 if val > i else i
 
 
 def _to_px(val):
@@ -283,7 +290,7 @@ def step_ball(state):
     r = BALL_R
     bricks = state["bricks"]
     max_comp = max(abs(state["vx"]), abs(state["vy"]))
-    steps = int(math.ceil(max_comp / 2.0))
+    steps = _ceil_int(max_comp / 2.0)
     if steps < 1:
         steps = 1
 
@@ -575,6 +582,11 @@ def _play_loop(state):
         now = ticks_ms()
         if ticks_diff(now, last_tick) >= FRAME_MS:
             last_tick = now
+            held = get_held_key()
+            if held == KEY_LEFT:
+                move_paddle(state, -6)
+            elif held == KEY_RIGHT:
+                move_paddle(state, 6)
             step_res = step_ball(state)
             _draw_frame(state, old_px, old_bx, old_by, step_res)
             if state["game_over"]:

@@ -133,6 +133,15 @@ def ticks_diff(t1, t0):
     return t1 - t0
 
 
+def get_held_key():
+    """Return the currently held hardware keycode without debounce/repeat delay (or KEY_NONE)."""
+    if _INP_HAS_CASIOPLOT and hasattr(casioplot, "getkey"):
+        raw = casioplot.getkey()
+        if raw is not None and raw > 0:
+            return int(raw)
+    return KEY_NONE
+
+
 def get_key():
     global _inp_hw_held, _inp_hw_next_ms
     if _inp_queue:

@@ -87,6 +87,22 @@ UNSUPPORTED_CASIO_BUILTINS = {
     "frozenset",
 }
 
+# math.* functions omitted from stock Casio fx-CG100 MicroPython
+UNSUPPORTED_MATH_ATTRS = {
+    "radians",
+    "degrees",
+    "hypot",
+    "isclose",
+    "comb",
+    "perm",
+    "prod",
+    "dist",
+    "lcm",
+    "gcd",
+    "cbrt",
+    "exp2",
+}
+
 SHARED_ORDER = ["display", "input", "ui"]
 
 
@@ -294,6 +310,15 @@ def validate_python_code(code, label, allow_pc_fallback=True):
                 errors.append(
                     f"{label}:{node.lineno}: unsupported Casio MicroPython builtin '{node.func.id}'"
                 )
+        elif (
+            isinstance(node, ast.Attribute)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "math"
+            and node.attr in UNSUPPORTED_MATH_ATTRS
+        ):
+            errors.append(
+                f"{label}:{node.lineno}: unsupported Casio MicroPython attribute 'math.{node.attr}'"
+            )
     if errors:
         raise ValueError("Validation failed:\n  " + "\n  ".join(errors))
 

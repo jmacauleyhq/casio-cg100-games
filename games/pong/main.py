@@ -26,6 +26,7 @@ from shared.input import (
     is_confirm_key,
     is_back_key,
     get_key,
+    get_held_key,
     wait_key,
     sleep_ms,
     ticks_ms,
@@ -73,11 +74,12 @@ PADDLE_STEP = 10
 BALL_SIZE = 6
 
 # Physics constants (pixels per tick at TICK_MS)
+_DEG_TO_RAD = 3.141592653589793 / 180.0
 TICK_MS = 25
 BASE_BALL_SPEED = 3.2
 SPEED_INC = 0.22
 MAX_BALL_SPEED = 6.5
-MAX_BOUNCE_RAD = math.radians(52)
+MAX_BOUNCE_RAD = 52 * _DEG_TO_RAD
 
 # Colors
 PLAYFIELD_BG = (12, 16, 24)
@@ -153,7 +155,7 @@ def launch_serve(state, rng=None):
     deg = r_mod.randint(12, 28)
     if r_mod.randint(0, 1) == 0:
         deg = -deg
-    rad = math.radians(deg)
+    rad = deg * _DEG_TO_RAD
     spd = BASE_BALL_SPEED
     state["speed"] = spd
     state["ball_vx"] = state["serve_dir"] * spd * math.cos(rad)
@@ -555,6 +557,15 @@ def _play_loop(state, rendered):
         now = ticks_ms()
         if ticks_diff(now, last_tick) >= TICK_MS:
             last_tick = now
+            held = get_held_key()
+            if held == KEY_UP:
+                move_paddle(state, 1, -5)
+            elif held == KEY_DOWN:
+                move_paddle(state, 1, 5)
+            elif held == KEY_P2_UP and state["mode"] == MODE_DUEL:
+                move_paddle(state, 2, -5)
+            elif held == KEY_P2_DOWN and state["mode"] == MODE_DUEL:
+                move_paddle(state, 2, 5)
             step_ball(state)
             draw_frame(state, rendered)
             if state["game_over"]:
